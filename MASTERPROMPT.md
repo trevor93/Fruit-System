@@ -54,6 +54,80 @@ kickoff, and the build reads it from the business profile.
    the counter, and a phone in a plastic sleeve. The day started at 4:30 at the wholesale market. If a screen would not
    work for that seller in five seconds, it is wrong.
 
+## 0.1 OWNER ADDENDUM — 26 November 2026 (binding; wins over section 0 and everything below where they differ)
+
+1. **English first.** English is the default language of every screen, message, receipt, brief and the assistant's
+   voice (Edge TTS `en-KE-ChilembaNeural`); Kiswahili stays as the second language in Settings (`i18n/en.ts` is the
+   default, `sw.ts` stays complete). The assistant answers in English and mirrors the person if they speak Kiswahili
+   or Sheng: the Swahili number, quantity and time parsers (Appendix C) stay, for understanding. Bottom tabs: **Today,
+   Sell, Stock, Debts, Assistant**, everything else under **More** (the Water System's names). Feature folders may
+   keep their section 5 names. In English the assistant is shown as **Hermes** (the Hermes Agent icon).
+2. **Black and orange, dark first** (replaces the tokens of 11.3; dark is the default, light is the option for full
+   sun). Dark: `--ground #000000 --surface #141210 --line #2A2622 --ink #F5EFE6 --ink-dim #A39A8C`, primary action
+   `--orange #FF7A00` (black text on orange, never white), `--leaf #3FB950` (fresh, paid), `--ripe #E0B21B` (sell
+   soon), `--rot #FF7468` (spoiled, debts, alarms). On `--surface` these measure orange 7.2:1, leaf 7.4:1, ripe 9.4:1,
+   rot 7.1:1, ink-dim 6.7:1 (labels only, never figures). Light: ground `#FFF8F0`, surface `#FFFFFF`, ink `#140F0A`,
+   orange text `#9A3412` (7.3:1 on white), orange fills keep `#FF7A00` with black text. The freshness ribbon keeps its
+   meaning. A brand pack (11.2) adds only the client's logo and display face; the colours stay black and orange.
+3. **Every screen fits a phone**, 360×640 to 412×915: no sideways scroll, no text or button cut off inside a card,
+   menus and sheets above the content, the tab bar inside the safe area, nothing hidden under the keyboard. The
+   Playwright journeys run at 360 and 412 px and check for overflow inside boxes (as the Water System's 360 px
+   journey does); every route's screenshot at both widths is evidence in status.md.
+4. **Real marks, no emoji in the interface.** M-Pesa (the official M-PESA mark, only where it labels M-Pesa),
+   WhatsApp (Simple Icons), SMS (a plain message bubble: SMS has no single brand) and the Hermes Agent icon
+   (selfh.st/icons, CC BY 4.0, credited in About) for the assistant. Reuse the Water System's files in
+   `apps/web/public/brand/services/` with their `ATTRIBUTION.md` (its D20).
+5. **A native Android app** (replaces the "native Android app" line of section 19), made like Naim Office, Naim CRM
+   and the War Room: add a `fruit` entry (package `app.naim.fruit`, the Fruit logo, black and orange) to
+   `ops/android-apps/make_android.py` in `trevor93/Naim-Automation-Systems-CO` and write `android/` in this repo.
+   - Notifications show the Fruit logo (white status-bar silhouette, full-colour round logo) and ring **once**, with
+     the app's **own short sound**: a new `.ogg` in `ops/android-apps/sounds/`, not `horn`, `office_chime` or
+     `calmer_bowl`.
+   - Its own pull-to-refresh scene: copy `ops/pull-refresh/pull-refresh.js` and add a fruit scene, unlike Office's
+     robot, the War Room's sunrise and CALMER's courier.
+   - Native speech recognition through the app (a WebView has no Web Speech API), microphone, location, files,
+     downloads, the phone's back button.
+   - An Android phone's browser is offered the APK (`/downloads/FruitSystem.apk`, served as
+     `application/vnd.android.package-archive`), never the web-app install prompt; inside the app, no install link.
+   - The release APK is built and signed on the box with the Naim release key (`~/.config/naim-android/`, never
+     committed). Push while the app is closed needs `app.naim.fruit` added to the Firebase project `naim-apps`: ask
+     the founder; until then notifications work while the app is open.
+6. **Stickers in the assistant's chat.** Hermes can answer with a sticker from an original set of about 12 drawn for
+   this app (SVG or WebP, black and orange: Sold, Paid, Fresh today, Sell soon, Debt cleared, On the way, Well done,
+   Thank you, Good morning, Good night…), sent with a `send_sticker` tool and drawn as a sticker bubble in the chat
+   (and as a sticker on Telegram). At most one per reply, only when it fits (a sale recorded, a debt cleared, a good
+   day), never instead of the answer. Stickers live only in the chat, never in the interface chrome (11.1 still holds).
+7. **Mistakes already fixed in the Duka, Hotel, Water and CALMER systems: never repeat them.**
+   - Start from the Water System (`trevor93/Water-System`): it is already English and night-look first, with the Hotel
+     menu, the + and Hermes buttons, assistant cards, real service marks, PIN only, swipe between tabs and the back
+     button. Port, then adapt; do not rewrite.
+   - PIN only (4 digits), no email anywhere; a phone joins once with Naim's one-time code (Water D24).
+   - One Tailwind build at build time: no CDN script, never two Tailwind versions on one page (CALMER).
+   - Only functions in `netlify/functions/`: a test there became a function and broke the deploy (Water).
+   - No build-time font fetch (`next/font` broke the Hotel build): self-host the fonts.
+   - Native speech recognition in the app, with tap and automatic sending (Duka, Hotel).
+   - The assistant finishes the whole task in one go, never stopping after a few steps (Hotel), and never says
+     something is done unless the tool answered ok.
+   - The box sleeps: add this site to naim-box's `/wake` allow-list (`ops/box-waker` in the company repo), wake it when
+     the app opens and before the first assistant call, retry 502 and 504 while it wakes, and keep the person's own
+     message on screen meanwhile (CALMER).
+   - Switches, sliders and fields drawn by the app and inside their tracks, never browser defaults (CALMER).
+   - Briefs as Netlify scheduled functions: cron in UTC for Nairobi times, one per day (idempotent), each one writes a
+     notification; read the function log after its first run (Office).
+   - If Live voice is built: switching to any model and back to Gemini 3.8 Live works both ways, read from the
+     person's own words, not only from a tool call (Office, CRM, War Room, CALMER).
+   - Demo data only in mock mode or on a separate demo site with a fictional business; the client's site and database
+     never hold it.
+   - Check what is deployed in a real phone-size browser before saying it works (Hotel).
+8. **Hosting** (replaces 17.2; the rest of section 17 stands). Netlify site **`beth-water-system`**
+   (https://beth-water-system.netlify.app, the founder's choice of name), linked to this repo's `main` from P0 so every
+   push deploys; never push a red build to `main`. Supabase: the company's `naim-local` (project
+   `ttbkilrcdpzeeljzfrei`), schema `fruit`, framework migration first (12.4). The founder puts the service-role key in
+   the site's Netlify variables himself: never ask for a key in chat, never print or commit one. This repo is public:
+   no keys and no client personal details in it. Until the company VPS exists, the client's Hermes profiles run on the
+   box, where Hermes and 9router already run; the `/api/msaidizi/*` proxy stays the same, so moving to the VPS later
+   changes only its address (record it in DECISIONS.md).
+
 ---
 
 ## /goal — PRIME DIRECTIVE
