@@ -299,7 +299,7 @@ written approval (rule (c)).
 | Care plan chosen on the link (Msingi, Biashara or Sauti; monthly, weekly or daily) | 12.6 plan states | The plan and its payment rhythm are set from the signed agreement; NAIM COMMAND shows them; changes take effect on the 1st |
 | Fair use: the plan's assistant actions a month (Msingi 1,000, Biashara 2,500, Sauti 5,000), then a slower free model; no surprise bills | 9.8 metering | Usage meter visible to the owner; switch-over tested |
 | Money actions above KSh 5,000 always confirmed; every action recorded and undoable | 9.9 safety | Test: a KSh 6,000 purchase asks first; undo restores the previous state |
-| Late payment: day 14 assistant pauses, day 30 read-only, data never withheld | 12.6 plan states | Founder toggles states from NAIM COMMAND; export always works |
+| Late payment: a notice the same day, the app locks 3 days later until it is paid, data never withheld (founder, 22 Dec 2026) | D24, `lib/naim-care.js` | The founder switches it on in NAIM COMMAND; the owner can download the records from the locked screen |
 | Your data: download any time; on ending we hand it back and delete our copy within 90 days | F18 Export | One-tap JSON + CSV export; deletion runbook (section 18) |
 | Support: blocking problems handled within 2 hours, 07:00–21:00 daily | 18 Ops | `/health` monitored; support playbook written |
 
@@ -954,9 +954,10 @@ One orchestrated scroll moment: a heap of fruit becomes numbers (bought, sold, s
 5. **RLS tests** (`supabase/tests/rls.sql`, run in CI): owner sees own business only; seller cannot read costs, margins,
    expenses or profit views; rider sees only own orders; a second business is invisible to all; `assistant_staff`
    cannot read owner-only views.
-6. **Plan states** set by the founder from NAIM COMMAND through `/api/admin-plan` (signed with a company secret):
-   `reminded` (day 3), `assistant_paused` (day 14), `read_only` (day 30: writes blocked by RLS, reads and export work),
-   `ended`. Data is never deleted or withheld because of payment.
+6. **Late payment** (founder, 22 Dec 2026; D24; it replaces the old day 3, 14 and 30 states): a missed care payment
+   gives a notice in the app the same day, and 3 days later the app locks until it is paid. The company's portal decides,
+   `lib/naim-care.js` shows it, and the founder switches it on in NAIM COMMAND. Data is never deleted or withheld because
+   of payment.
 7. Zod (TS) and Pydantic (MCP) validation on every input; rate limits on the public order page, PIN login and
    webhooks; never log secrets, PINs or full M-Pesa payloads with phone numbers in plain logs.
 

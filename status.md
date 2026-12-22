@@ -31,7 +31,7 @@ Live site: https://beth-water-system.netlify.app (Netlify site `beth-water-syste
 - [ ] Care plan, rhythm and plan states (12.6)
 - [ ] Fair use metering (9.8)
 - [ ] Money actions above KSh 5,000 confirmed; everything recorded and undoable (9.9)
-- [ ] Late payment states; data never withheld (12.6)
+- [~] Late payment: notice the same day, lock 3 days later, open again once paid; data never withheld (12.6 as changed by D24). Written and switched off. Evidence: `npm run check` → PASS, 108 tests; in Chrome at 360, 390 and 1366 px on the demo build with a made-up client (company repo, `scripts/test-app-lock-browser.mjs`) → all passed. Left: a real M-Pesa payment on a real phone
 - [ ] Your data: export, handover, deletion runbook (F18)
 - [ ] Support: `/health` monitored, playbook (18)
 
@@ -60,4 +60,5 @@ Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
 
 ## Handoff note (2–4 lines, overwritten at the end of every session)
 Session of 2026-12-22: read the master prompt and the Water System; the Netlify site exists and is linked to `main`.
+The care payment, its notice and the lock are in the app, switched off (D24).
 All screens are written and look right at 360 and 412 px. Next: P1 database (migrations, RLS tests on local Postgres), then the server functions, then the journeys. Founder answers so far: build on a local Postgres, switch Supabase later.

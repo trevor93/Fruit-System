@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, type ComponentType, type TouchEvent 
 import { canUser, type Action } from '@fruit/shared';
 import { useApp, useUser, type Screen } from '@/lib/store';
 import { useT } from '@/i18n';
+import { care } from '@/lib/care';
 import { BottomNav, FloatingStack, Header, More, useTabs } from '@/components/Chrome';
 import { Btn, Toasts } from '@/components/ui';
 import { Lock } from '@/features/Lock';
@@ -45,7 +46,9 @@ export function App() {
   }, [theme]);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { const id = setInterval(tick, 20_000); return () => clearInterval(id); }, []);
-  const body = window.location.pathname.startsWith('/o/') ? <OrderPage /> : phase === 'opening' ? <Splash /> : phase === 'error' ? <Broken /> : phase === 'enrol' ? <Onboarding /> : user ? <Shell /> : <Lock />;
+  const shop = window.location.pathname.startsWith('/o/');
+  useEffect(() => { care.who(user && !shop && phase !== 'enrol' ? (user.role === 'owner' ? 'owner' : 'staff') : null); }, [user, shop, phase]);
+  const body = shop ? <OrderPage /> : phase === 'opening' ? <Splash /> : phase === 'error' ? <Broken /> : phase === 'enrol' ? <Onboarding /> : user ? <Shell /> : <Lock />;
   return <>{body}<Toasts /></>;
 }
 const Splash = () => <div className="grid min-h-[100dvh] place-items-center"><img src="/logo-mark.svg" alt="" width={88} height={88} className="fade-in" /></div>;
