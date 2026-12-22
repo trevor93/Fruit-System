@@ -36,9 +36,9 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 /** Appendix E. Prices change only with the founder. */
 export const PLANS = {
-  msingi: { monthly: 1500, weekly: 350, daily: 50, actions: 1000 },
-  biashara: { monthly: 2000, weekly: 500, daily: 67, actions: 2500 },
-  sauti: { monthly: 2500, weekly: 600, daily: 85, actions: 5000 },
+  msingi: { monthly: 4500, weekly: 1050, daily: 150, actions: 1000 },
+  biashara: { monthly: 7500, weekly: 1750, daily: 250, actions: 2500 },
+  sauti: { monthly: 10500, weekly: 2450, daily: 350, actions: 5000 },
 } as const;
 /** The assistant asks before any money action above this. */
 export const CONFIRM_ABOVE = 5000;

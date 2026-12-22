@@ -1151,9 +1151,9 @@ link and fixed at signing, from the 1st of the month after launch (the launch mo
 
 | Plan | Month | Week | Day | Assistant actions a month |
 |---|---|---|---|---|
-| Msingi | KSh 1,500 | KSh 350 | KSh 50 | 1,000 |
-| Biashara (most chosen) | KSh 2,000 | KSh 500 | KSh 67 | 2,500 |
-| Sauti (full care) | KSh 2,500 | KSh 600 | KSh 85 | 5,000 |
+| Msingi | KSh 4,500 | KSh 1,050 | KSh 150 | 1,000 |
+| Biashara (most chosen) | KSh 7,500 | KSh 1,750 | KSh 250 | 2,500 |
+| Sauti (full care) | KSh 10,500 | KSh 2,450 | KSh 350 | 5,000 |
 
 Paid monthly by the 7th, weekly every Monday, or daily by 21:00. The plan or the rhythm can change from the 1st of any
 month.
