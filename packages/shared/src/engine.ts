@@ -1,6 +1,6 @@
 // Every write, as a pure function: (data, actor, input) → new data. The screens, the offline assistant and the MCP
 // server call the same functions, so a sale is a sale wherever it was made. Corrections are new rows, never edits.
-import { businessDay, kes, num, round5, sum, uid, units as showUnits } from './money';
+import { businessDay, kes, round5, sum, uid, units as showUnits } from './money';
 import { can, canUndo, canUser, type Action } from './permissions';
 import { balances, creditCheck, paymentCheck, supplierBalances } from './ledger';
 import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './mpesa';

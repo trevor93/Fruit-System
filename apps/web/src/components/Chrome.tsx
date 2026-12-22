@@ -222,7 +222,19 @@ function SidePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
 }
 
 /** The three floating buttons and what they open. */
-export function FloatingStack({ hidden }: { hidden?: boolean }) {
+/** Reading down a list needs the whole width, so the buttons leave while it scrolls down and return on the way up. */
+function useAway(screen: Screen) {
+  const [away, setAway] = useState(false);
+  useEffect(() => {
+    setAway(false);
+    let y = window.scrollY;
+    const on = () => { const n = Math.max(0, window.scrollY); if (Math.abs(n - y) < 12) return; setAway(n > y && n > 40); y = n; };
+    window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, [screen]);
+  return away;
+}
+export function FloatingStack() {
   const t = useT();
   const can = useCan();
   const screen = useApp((s) => s.screen);
@@ -242,6 +254,9 @@ export function FloatingStack({ hidden }: { hidden?: boolean }) {
     { label: t.funga, icon: LockIcon, run: () => go('funga'), need: 'close_own' },
   ] as Array<{ label: string; icon: Icon; run: () => void; need?: Action }>).filter((a) => !a.need || can(a.need));
   const chat = screen === 'msaidizi';
+  const away = useAway(screen);
+  // Closing the day, printing and the rider's list keep the whole screen: their own buttons sit there.
+  const hidden = !fab && (away || screen === 'funga' || screen === 'printables' || (screen === 'oda' && !can('sell')));
   return (
     <>
       <AnimatePresence>{fab && <motion.button aria-label={t.close} className="fixed inset-0 z-40 bg-black/70" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setFab(false)} />}</AnimatePresence>

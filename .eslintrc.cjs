@@ -5,7 +5,7 @@ module.exports = {
   plugins: ['@typescript-eslint', 'react-hooks'],
   extends: ['eslint:recommended', 'plugin:@typescript-eslint/recommended'],
   env: { browser: true, es2022: true, node: true },
-  ignorePatterns: ['dist', 'node_modules', 'brand', '*.cjs', 'coverage'],
+  ignorePatterns: ['dist', 'dist-demo', 'dev-dist', 'android', '.netlify', 'node_modules', 'brand', '*.cjs', 'coverage'],
   rules: {
     'react-hooks/rules-of-hooks': 'error',
     'react-hooks/exhaustive-deps': 'off',

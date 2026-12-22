@@ -11,7 +11,7 @@ import { Wordmark } from '@/brand/Logo';
 import { PACKS } from '@/brand/packs';
 import { InstallApp } from '@/components/InstallApp';
 
-const DEMO_PINS = { owner: '1234', seller: '1111 / 2222', delivery: '3333' } as const;
+const DEMO_PINS = { owner: '1234', seller: '1111', delivery: '3333' } as const;
 export function LangButton() {
   const lang = useApp((s) => s.lang);
   const setLang = useApp((s) => s.setLang);
@@ -54,14 +54,14 @@ export function Lock() {
   const line = PACKS[b.brand_key]?.line[lang === 'sw' ? 1 : 0];
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-[440px] flex-col px-5 pb-safe pt-safe">
-      <div className="flex items-center justify-between gap-3 pt-4"><Wordmark name={b.name} brand={b.brand_key} size={26} /><LangButton /></div>
+      <div className="flex items-center justify-between gap-3 pt-4"><Wordmark name={b.name} brand={b.brand_key} size={24} /><LangButton /></div>
       {line && <p className="mt-1 text-s16 text-dim">{line}</p>}
       {!person ? (
         <div className="mt-auto pb-6 pt-8">
           <h1 className="wide mb-3 text-s28 font-extrabold">{t.lock_who}</h1>
           <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
             {staff.map((s) => (
-              <button key={s.id} onClick={() => { setWho(s.id); setPin(''); setState('idle'); setFirst(''); }} className="press flex min-h-[72px] w-full items-center gap-3 px-4 text-left">
+              <button key={s.id} data-role={s.role} onClick={() => { setWho(s.id); setPin(''); setState('idle'); setFirst(''); }} className="press flex min-h-[72px] w-full items-center gap-3 px-4 text-left">
                 <Avatar name={s.name} photo={s.photo} size={44} />
                 <span className="min-w-0 flex-1"><span className="block truncate text-s20 font-bold">{s.name}</span><span className="block text-s14 text-dim">{t[`role_${s.role}`]}</span></span>
                 {DEMO && <span className="num rounded-md bg-sunk px-2 py-1 text-s14 text-dim">{DEMO_PINS[s.role]}</span>}

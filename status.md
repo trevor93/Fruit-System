@@ -1,8 +1,9 @@
 # Fruit System — Project Status
-Last updated: 2026-12-22 | Phase: 0 | Overall: 1%
+Last updated: 2026-12-22 | Phase: 1 | Overall: 45%
 
 ## How to run (always current)
-Nothing to run yet: P0 creates the workspace.
+`npm install`, then `npm run demo` (a made-up month, PINs shown on the lock screen) or `npm run dev` (an empty book).
+`npm run check` runs every check at the same time (types, functions, lint, unit tests, database rules, build, "no demo data in the client's build").
 
 ## Architecture snapshot
 npm workspaces: `packages/shared` (pure domain logic), `apps/web` (React PWA), `netlify/functions`, `supabase/`, `agent/`, `android/`.
@@ -35,9 +36,9 @@ Live site: https://beth-water-system.netlify.app (Netlify site `beth-water-syste
 - [ ] Support: `/health` monitored, playbook (18)
 
 ## Phase progress (- [x] done (commit) / - [ ] next ← RESUME HERE)
-- [ ] P0 Repo, status/DECISIONS, tokens, CI, i18n skeleton, brand packs ← RESUME HERE
-- [ ] P1 Schema, RLS + tests, PIN, engine (batches, FIFO), sync, mock seed
-- [ ] P2 Today, Sell (pieces, heaps, kilo keypad), Busy mode, lock screen
+- [x] P0 Repo, status/DECISIONS, tokens, CI, both languages, brand packs. Evidence: `npm run check` → PASS shared, functions, lint, test (108 passed), rls (no migrations yet), build (index 748 kB, 238 kB gzip).
+- [ ] P1 Schema, RLS + tests, PIN, engine (batches, FIFO), sync, mock seed ← RESUME HERE. Done: engine, PIN, demo month (108 tests). Left: migrations, RLS tests, enrolment and sync against a real Postgres.
+- [ ] P2 (screens written, looked at at 360 px and 412 px with the demo month; journeys not run yet) Today, Sell (pieces, heaps, kilo keypad), Busy mode, lock screen
 - [ ] P3 Buying, Stock, freshness, spoilage, markdowns
 - [ ] P4 Close the day (cash + stock), buying plan
 - [ ] P5 Orders, customers, rider mode, public order page
@@ -59,4 +60,4 @@ Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
 
 ## Handoff note (2–4 lines, overwritten at the end of every session)
 Session of 2026-12-22: read the master prompt and the Water System; the Netlify site exists and is linked to `main`.
-Next: P0, the workspace skeleton ported from the Water System. Founder answers so far: build on a local Postgres, switch Supabase later.
+All screens are written and look right at 360 and 412 px. Next: P1 database (migrations, RLS tests on local Postgres), then the server functions, then the journeys. Founder answers so far: build on a local Postgres, switch Supabase later.

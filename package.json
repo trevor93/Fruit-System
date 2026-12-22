@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "description": "Fruit System: buying at dawn, selling by the piece, the heap and the kilo, beating spoilage, and an assistant you can talk to.",
-  "workspaces": ["packages/shared", "apps/web"],
+  "workspaces": [
+    "packages/shared",
+    "apps/web"
+  ],
   "scripts": {
     "dev": "npm run dev -w @fruit/web",
     "demo": "VITE_DEMO=1 npm run dev -w @fruit/web",
@@ -13,10 +16,11 @@
     "lint": "eslint . --ext .ts,.tsx,.mts --max-warnings=0",
     "test": "vitest run",
     "test:rls": "bash supabase/tests/run.sh",
-    "check": "npm run typecheck && npm run lint && npm run test && npm run test:rls && npm run build",
+    "check": "bash scripts/check.sh",
     "e2e": "bash e2e/run.sh"
   },
   "devDependencies": {
+    "@netlify/functions": "^2.8.2",
     "@types/node": "20.16.5",
     "@typescript-eslint/eslint-plugin": "7.18.0",
     "@typescript-eslint/parser": "7.18.0",

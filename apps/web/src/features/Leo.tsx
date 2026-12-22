@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight, Circle, CircleCheck, Info, Lock as LockIcon, ShoppingBasket, Store, Trash2 } from 'lucide-react';
 import { addDays, alerts, buyingPlan, dayMoney, hourOf, isOpen, kes, num, packs, sellToday, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser, type Screen } from '@/lib/store';
-import { pick, useBiz, useT } from '@/i18n';
+import { pick, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
 import { MarkdownSheet } from '@/components/BatchSheets';
 import { MpesaIcon } from '@/components/ServiceIcons';
@@ -48,7 +48,7 @@ export function Leo() {
   const plan = useMemo(() => (can('buy') && evening ? buyingPlan(data, planDay) : null), [data, planDay, evening]);
   const orders = data.orders.filter((o) => isOpen(o) && o.scheduled_for <= day).sort((a, b) => windowTime(a.window).localeCompare(windowTime(b.window)));
   const strip = all.filter((a) => a.go !== 'stoo' || a.severity !== 'warn').slice(0, 2);
-  const parts = [{ k: t.cash, v: m.cash, c: 'var(--orange)' }, { k: t.mpesa, v: m.mpesa, c: 'var(--leaf)', icon: <MpesaIcon className="h-4 w-4" /> }, { k: t.credit, v: m.credit, c: 'var(--rot)' }];
+  const parts = [{ k: t.cash, v: m.cash, c: 'var(--orange)' }, { k: t.mpesa, v: m.mpesa, c: 'var(--leaf)', icon: <MpesaIcon className="h-4 w-4" /> }, { k: t.credit, v: m.credit, c: 'repeating-linear-gradient(135deg, var(--rot) 0 3px, transparent 3px 6px)' }];
   const steps = [
     { done: data.purchases.length > 0, label: t.first_purchase, s: 'nunua' as Screen, need: can('buy') }, { done: data.sales.length > 0, label: t.first_sale, s: 'uza' as Screen, need: can('sell') },
     { done: data.staff.length > 1, label: t.first_staff, s: 'wafanyakazi' as Screen, need: can('staff_admin') }, { done: data.customers.length > 0, label: t.first_customer, s: 'wateja' as Screen, need: can('customers') },

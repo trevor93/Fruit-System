@@ -49,7 +49,7 @@ export function Upotevu() {
       )}
       <H2 right={costs && week.spoiled_kes > 0 ? <span className="narrow text-s20 font-bold text-rot">{kes(week.spoiled_kes)}</span> : undefined}>{t.this_week}</H2>
       {!lost.length ? <p className="text-s16 text-dim">{t.nothing_spoiled}</p> : <List>{lost.map((x) => { const q = data.products.find((y) => y.id === x.product_id)!; return <Row key={x.product_id} icon={<FruitArt k={artKey(q)} photo={q.photo} size={34} />} title={pick(lang, q)} sub={t.spoiled_of(units(x.spoiled, q.stock_unit), Math.round(x.spoil_pct))} value={costs ? kes(x.spoiled_kes) : undefined} tone="rot" />; })}</List>}
-      {week.markdown_saved > 0 && costs && <p className="mt-3 text-s16 text-leaf">{t.markdown_saved(kes(week.markdown_saved))}</p>}
+      {week.markdown.saved > 0 && costs && <p className="mt-3 text-s16 text-leaf">{t.markdown_saved(kes(week.markdown.saved))}</p>}
       {p && (
         <Sheet open onClose={close} title={t.how_many_spoiled(pick(lang, p))} footer={<Btn big className="w-full" disabled={!n} onClick={save}>{t.save}</Btn>}>
           <Chips label={t.reason} value={why} onChange={setWhy} options={[...SPOIL_REASONS.map((r) => ({ value: r as Why, label: t[r] })), { value: 'own_use', label: t.own_use, icon: <Utensils size={16} /> }, { value: 'give', label: t.gave, icon: <HeartHandshake size={16} /> }]} />

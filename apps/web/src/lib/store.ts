@@ -1,11 +1,11 @@
 // The app's state: the records, who is signed in, language, look, screen. Every write is a pure function from
 // @fruit/shared; the rows it changed are saved on the phone at once and, on the live site, queued for the server.
 import { create } from 'zustand';
-import { allowedActions, businessDay, canUser, diff, emptyData, WriteError, type Action, type Actor, type FruitData, type Lang, type Staff } from '@fruit/shared';
+import { allowedActions, businessDay, canUser, diff, emptyData, undoLast, WriteError, type Action, type Actor, type FruitData, type Lang, type Staff } from '@fruit/shared';
 import type { ChatMsg } from './chat';
 import { closeTopOverlay, nav, type NavState } from './backstack';
-import { db, getMeta, loadData, saveOps, setMeta } from './db';
-import { DEMO, LIVE } from './env';
+import { getMeta, loadData, saveOps, setMeta } from './db';
+import { LIVE } from './env';
 
 export type Screen =
   | 'leo' | 'uza' | 'stoo' | 'madeni' | 'msaidizi' | 'zaidi' | 'nunua' | 'upotevu' | 'funga' | 'oda' | 'wasambazaji' | 'matumizi' | 'mpesa' | 'ripoti'
@@ -85,14 +85,15 @@ export const useApp = create<State>((set, get) => ({
     if (next === before) return;
     set({ data: next });
     const ops = diff(before, next, new Date().toISOString());
-    saving = saving.then(() => saveOps(ops, LIVE)).then(onQueued).catch(() => get().toast(get().lang === 'sw' ? 'Simu haikuweza kuhifadhi. Futa nafasi kidogo.' : 'This phone could not save. Free some space and try again.', 'err'));
+    const by = get().userId ?? undefined;
+    saving = saving.then(() => saveOps(ops, LIVE, by)).then(onQueued).catch(() => get().toast(get().lang === 'sw' ? 'Simu haikuweza kuhifadhi. Futa nafasi kidogo.' : 'This phone could not save. Free some space and try again.', 'err'));
   },
   act: (fn, ok, undo) => {
     const a = get().actor();
     if (!a) return false;
     try {
       get().commit(fn(get().data, a));
-      if (ok) get().toast(ok, 'ok', undo ? () => { void import('@fruit/shared').then(({ undoLast }) => get().act((d, x) => undoLast(d, x).data, get().lang === 'sw' ? 'Imerudishwa' : 'Undone')); } : undefined);
+      if (ok) get().toast(ok, 'ok', undo ? () => get().act((d, x) => undoLast(d, x).data, get().lang === 'sw' ? 'Imerudishwa' : 'Undone') : undefined);
       return true;
     } catch (e) {
       get().toast(e instanceof WriteError || e instanceof Error ? e.message : String(e), 'err');
@@ -135,7 +136,7 @@ export const useApp = create<State>((set, get) => ({
 /** Read the phone's copy and decide what opens: the app, or joining this phone to a business. */
 export async function boot(): Promise<void> {
   try {
-    if (DEMO) {
+    if (__DEMO__) {
       const today = businessDay(new Date());
       if ((await getMeta<string>('demo_day')) !== today) {
         const { makeDemo } = await import('./demo');
@@ -157,7 +158,6 @@ export async function boot(): Promise<void> {
     useApp.setState({ phase: 'error' });
   }
 }
-void db;
 
 useApp.subscribe((s, prev) => {
   if (s.lang !== prev.lang || s.theme !== prev.theme) safe(() => localStorage.setItem(PREFS, JSON.stringify({ lang: s.lang, theme: s.theme })), undefined);

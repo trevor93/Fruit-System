@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startBook, slugify, onHand, recordPurchase, recordSale, makeCups, type Actor } from '../src';
+import { placeOrder, shopInfo, startBook, slugify, onHand, recordPurchase, recordSale, makeCups, type Actor } from '../src';
 
 describe('the first book', () => {
   it('has the fruit, prices, recipe and licences asked for, no made-up record, and sells straight away', () => {
@@ -17,4 +17,19 @@ describe('the first book', () => {
     expect(onHand(d, d.batches[0]!)).toBe(70);
   });
   it('makes a web address from any name', () => { expect(slugify("Mama Achieng's Matunda!")).toBe('mama-achieng-s-matunda'); expect(slugify('***')).toBe('stall'); });
+});
+describe('the public order page', () => {
+  const now = new Date('2026-11-24T07:00:00.000Z');
+  const d = startBook({ business: { name: 'Mama Taa' }, owner: { name: 'Taa', phone: '0712345678' }, fruits: [{ key: 'mango', prices: [{ kind: 'piece', qty: 1, price_kes: 30 }] }], cups: [] }, now);
+  const order = { name: 'Office', phone: '0722000111', items: [{ id: d.price_items[0]!.id, qty: 10 }], day: '2026-11-25', window: '10:00', pickup: true };
+  it('shows prices and nothing about costs, people or stock', () => { expect(JSON.stringify(shopInfo(d))).not.toMatch(/cost|staff|owner|qty_in/); expect(shopInfo(d).items).toHaveLength(1); });
+  it('takes an order at the stall prices, once per customer phone', () => {
+    const a = placeOrder(d, order, now);
+    expect(a.order).toMatchObject({ total_kes: 300, status: 'new', placed_via: 'order_page', code: 'TM-1001' });
+    expect(placeOrder(a.data, { ...order, name: 'Someone else' }, now).data.customers).toHaveLength(1);
+  });
+  it('refuses junk', () => {
+    for (const x of [{ phone: '12' }, { items: [] }, { items: [{ id: 'x', qty: 1 }] }, { items: [{ id: order.items[0]!.id, qty: -2 }] }, { day: '2020-01-01' }, { name: '<' }]) expect(() => placeOrder(d, { ...order, ...x }, now)).toThrow();
+    expect(placeOrder(d, { ...order, note: '<script>x' }, now).order.note).not.toContain('<');
+  });
 });

@@ -51,7 +51,7 @@ export function alerts(d: FruitData, now: Date, lang: Lang, owner = true): Alert
     if (count) {
       const g = countAlarm(d, count);
       const top = count.lines.map((l) => ({ ...l, gap: l.expected - l.counted })).sort((x, y) => y.gap - x.gap)[0];
-      if (g.alarm && top) out.push({ key: `count:${count.id}`, severity: 'alarm', title: L(`${unit(top.product_id, top.gap)} ${many(top.product_id, top.gap)} missing`, `${name(top.product_id)} ${unit(top.product_id, top.gap)} hazipo`), body: L(`${num(g.units)} units missing at the last count, about ${kes(g.kes ?? 0)}.`, `Jumla ${num(g.units)} hazipo kwenye hesabu, karibu ${kes(g.kes ?? 0)}.`), go: 'funga', ref: count.id });
+      if (g.alarm && top) out.push({ key: `count:${count.id}`, severity: 'alarm', title: L(`${unit(top.product_id, top.gap)} ${many(top.product_id, top.gap)} missing`, `${name(top.product_id)} ${unit(top.product_id, top.gap)} hazipo`), body: L(`At the last count, about ${kes(g.kes ?? 0)}.`, `Kwenye hesabu ya mwisho, karibu ${kes(g.kes ?? 0)}.`), go: 'funga', ref: count.id });
     }
     const closes = d.cash_sessions.filter((c) => c.status === 'closed').sort((x, y) => x.created_at.localeCompare(y.created_at));
     const lastClose = closes[closes.length - 1];

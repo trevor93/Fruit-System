@@ -6,7 +6,7 @@ import { brief, hourOf } from '@fruit/shared';
 import { useApp, useUser } from '@/lib/store';
 import { useT } from '@/i18n';
 import { answer, send, setSpeaking } from '@/lib/assistant';
-import { chatId, type ChatMsg } from '@/lib/chat';
+import { chatId } from '@/lib/chat';
 import { canListen, hush, listen } from '@/lib/voice';
 import { haptic } from '@/lib/feedback';
 import { useBar } from '@/lib/bar';
@@ -31,7 +31,7 @@ function useOpening() {
     const s = useApp.getState();
     const h = hourOf(new Date().toISOString());
     const b = user.role === 'owner' && s.data.sales.length ? brief(s.data, h < 11 ? 'dawn' : h < 17 ? 'midday' : 'evening', new Date(), s.lang) : null;
-    s.addChat({ id: chatId(), who: 'bot', text: b ? `${b.title}. ${b.lines.join(' ')}` : t.ms_hello(user.name.split(' ')[0] ?? '') });
+    s.addChat({ id: chatId(), who: 'bot', text: b ? b.join(" ") : t.ms_hello(user.name.split(' ')[0] ?? '') });
   }, [empty, user?.id]);
 }
 

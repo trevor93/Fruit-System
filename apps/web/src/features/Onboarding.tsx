@@ -18,7 +18,7 @@ import { LangButton } from './Lock';
 type Step = 'code' | 'you' | 'pin' | 'fruit' | 'cups' | 'mpesa';
 const HEAP: Record<string, number> = { mango: 4, banana: 6, avocado: 5, orange: 5, passion: 10, guava: 6, lemon: 6 };
 const startPrices = (key: string): StartPrice[] => (CATALOGUE.find((c) => c.key === key)?.sells ?? ['piece']).map((kind) => ({ kind, qty: kind === 'heap' ? HEAP[key] ?? 5 : kind === 'weight' ? 1000 : 1, price_kes: 0 }));
-const CUPS = [
+const CUPS: Array<{ name_en: string; name_sw: string; kind: 'cut' | 'juice'; recipe: Record<string, number> }> = [
   { name_en: 'Fruit salad cup', name_sw: 'Kikombe cha saladi', kind: 'cut' as const, recipe: { mango: 0.25, pawpaw: 0.1, watermelon: 0.03, pineapple: 0.08, banana: 0.5 } },
   { name_en: 'Mango juice', name_sw: 'Juisi ya embe', kind: 'juice' as const, recipe: { mango: 1.5 } },
   { name_en: 'Passion juice', name_sw: 'Juisi ya pasheni', kind: 'juice' as const, recipe: { passion: 5 } },
