@@ -1,0 +1,7 @@
+# Service icon sources
+
+These marks identify third-party services only. They do not imply endorsement or that the app's mock integrations are live.
+
+- **WhatsApp:** symbol paths extracted without geometry changes from the official WhatsApp website's SVG wordmark: https://static.whatsapp.net/rsrc.php/yM/r/ys-5GPT4pwS.svg (linked at https://www.whatsapp.com/). The wordmark lettering was omitted for compact icon use; the symbol uses WhatsApp green `#25D366`. WhatsApp trademarks belong to WhatsApp LLC.
+- **M-Pesa:** geometry from the user-supplied `m-pesa-logo-brandlogos.net_9ysq89rsp.svg`, titled “M-PESA logo - Brandlogos.net.” At the user's request the phone/lettering use source green `#5ea645` and the swoosh uses source red `#ec1c24`. `mpesa.svg` displays only the original phone/swoosh paths; `mpesa-full.svg` retains all paths. These color changes are explicit adaptations, not a claim that the supplied file used these colors in this arrangement. M-Pesa trademarks belong to their respective owners.
+- **Hermes Agent:** unchanged base SVG from https://cdn.jsdelivr.net/gh/selfhst/icons/svg/hermes-agent.svg, linked by the user-selected https://dashboardicons.com/icons/external/selfhst/hermes-agent. Icon collection by [selfh.st/icons](https://selfh.st/icons/), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). A light UI backing provides contrast; the source geometry is unchanged.

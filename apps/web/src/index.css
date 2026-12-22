@@ -1,0 +1,96 @@
+@import '@fontsource-variable/archivo/wdth.css';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Product tokens (section 0.1, item 2): black and orange, dark first. --orange is for fills (black text on it);
+   --accent is orange as text. */
+:root {
+  --ground: #000000; --surface: #141210; --sunk: #1F1B18; --line: #2A2622; --ink: #F5EFE6; --ink-dim: #A39A8C;
+  --orange: #FF7A00; --accent: #FF7A00; --leaf: #3FB950; --ripe: #E0B21B; --rot: #FF7468; --crate: #8A5A2B;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: dark;
+}
+[data-theme='light'] {
+  --ground: #FFF8F0; --surface: #FFFFFF; --sunk: #F6EADC; --line: #E4D5C2; --ink: #140F0A; --ink-dim: #5F5548;
+  --accent: #9A3412; --leaf: #1B6B2C; --ripe: #7A5600; --rot: #A8231A; --crate: #7A4E24;
+  color-scheme: light;
+}
+html, body, #root { min-height: 100%; }
+html, body { max-width: 100%; overflow-x: clip; }
+body {
+  margin: 0; background: var(--ground); color: var(--ink);
+  font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; font-variation-settings: 'wdth' 100;
+  -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior-y: contain;
+}
+img, svg, video { max-width: 100%; }
+/* A grid cell may not grow past its column because of a long name inside it. */
+.grid > * { min-width: 0; }
+.num { font-variant-numeric: tabular-nums; }
+.wide { font-variation-settings: 'wdth' 116; }
+.narrow { font-variation-settings: 'wdth' 76; font-variant-numeric: tabular-nums; }
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0px); }
+.pt-safe { padding-top: max(env(safe-area-inset-top), 0px); }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button { touch-action: manipulation; }
+.press { transition: transform 120ms var(--ease); }
+.press:active { transform: scale(0.97); }
+
+/* Fields, switches and sliders are drawn by the app, never the browser's own. */
+input, select, textarea { font: inherit; color: inherit; }
+select, input[type='date'], input[type='time'], input[type='search'] { -webkit-appearance: none; appearance: none; }
+input[type='search']::-webkit-search-cancel-button { display: none; }
+input[type='date']::-webkit-calendar-picker-indicator, input[type='time']::-webkit-calendar-picker-indicator { filter: invert(0.6); }
+select { background-image: linear-gradient(45deg, transparent 50%, var(--ink-dim) 50%), linear-gradient(135deg, var(--ink-dim) 50%, transparent 50%); background-position: right 18px center, right 12px center; background-size: 6px 6px; background-repeat: no-repeat; padding-right: 34px !important; }
+input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; margin: 0; background: transparent; }
+input[type='range']::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(to right, var(--orange) var(--fill, 50%), var(--line) var(--fill, 50%)); }
+input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; margin-top: -10px; border-radius: 50%; background: var(--orange); border: 3px solid var(--surface); }
+input[type='range']::-moz-range-track { height: 8px; border-radius: 4px; background: var(--line); }
+input[type='range']::-moz-range-progress { height: 8px; border-radius: 4px; background: var(--orange); }
+input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border-radius: 50%; background: var(--orange); border: 3px solid var(--surface); }
+
+/* The freshness ribbon (11.5): colour says when it must sell, length says how many days are left. */
+.ribbon { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.ribbon > i { display: block; height: 100%; border-radius: 3px; transition: width 500ms var(--ease); }
+
+@keyframes stamp { 0% { transform: scale(1.6) rotate(-14deg); opacity: 0; } 60% { transform: scale(0.95) rotate(-8deg); opacity: 1; } 100% { transform: scale(1) rotate(-8deg); opacity: 1; } }
+.stamp { animation: stamp 420ms var(--ease) both; }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.sheet-in { animation: sheet-in 260ms var(--ease) both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.fade-in { animation: fade-in 200ms ease-out both; }
+@keyframes pulse-ring { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--orange) 55%, transparent); } 100% { box-shadow: 0 0 0 18px transparent; } }
+.listening { animation: pulse-ring 1.1s ease-out infinite; }
+@keyframes sticker-in { 0% { transform: scale(0.4) rotate(-18deg); opacity: 0; } 65% { transform: scale(1.06) rotate(2deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+.sticker-in { animation: sticker-in 420ms var(--ease) both; }
+@keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.shake { animation: shake 240ms linear 1; }
+
+/* Tints from the semantic colours. */
+.tint-leaf { background: color-mix(in srgb, var(--leaf) 15%, transparent); }
+.tint-rot { background: color-mix(in srgb, var(--rot) 14%, transparent); }
+.tint-orange { background: color-mix(in srgb, var(--orange) 16%, transparent); }
+.tint-ripe { background: color-mix(in srgb, var(--ripe) 17%, transparent); }
+
+/* The tab bar sets --tab-h; a page with its own bottom bar (Sell's basket, the assistant's composer) sets --bar
+   (lib/bar.ts). The floating buttons rise above both, and pages end just above it all. */
+:root { --bar: 0px; --tab-h: 0px; }
+.stack-fab { bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 12px); }
+.stack-menu { bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 78px); }
+.stack-agent { bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 138px); }
+.above-tabs { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
+.page-end { padding-bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 92px); }
+
+/* Moving between tabs. Only `left` moves: transform or opacity would trap the page's fixed bars under the tabs. */
+.slide-next, .slide-prev { position: relative; animation: slide-in 0.24s var(--ease) backwards; }
+.slide-next { --from: 48px; }
+.slide-prev { --from: -48px; }
+@keyframes slide-in { from { left: var(--from); } to { left: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+@media print {
+  .no-print { display: none !important; }
+  html, body { background: #fff; color: #000; }
+}

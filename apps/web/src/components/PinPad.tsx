@@ -1,0 +1,12 @@
+import { Keypad, cx } from './ui';
+/** Four dots and the keypad. */
+export function PinPad({ value, onChange, wrong }: { value: string; onChange: (v: string) => void; wrong?: boolean }) {
+  return (
+    <>
+      <div className={cx('my-5 flex justify-center gap-4', wrong && 'shake')} aria-live="polite" aria-label={`${value.length}/4`}>
+        {[0, 1, 2, 3].map((i) => <span key={i} className={cx('h-4 w-4 rounded-full border-2', wrong ? 'border-rot bg-rot' : i < value.length ? 'border-orange bg-orange' : 'border-dim')} />)}
+      </div>
+      <Keypad value={value} onChange={onChange} max={4} />
+    </>
+  );
+}
