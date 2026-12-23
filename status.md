@@ -47,7 +47,7 @@ Look: the Naim design system, theme Soko, copied by `node scripts/naim-design.mj
 - [ ] P7 Daraja C2B + STK (sandbox), Pochi SMS, Reconcile
 - [ ] P8 Expenses, reports, compliance, printables, export
 - [ ] P9 fruit-mcp, Hermes profiles, proxy, voice, briefs, offline assistant, stickers, Android
-- [ ] P10 (design pass done 23 Dec 2026: every screen, both looks. Evidence: axe-core WCAG A/AA on 23 views in both looks at 360 px → clean; no sideways overflow on the owner's screens at 360 px, five at 412 px in Kiswahili; `npm run check` → PASS shared, functions, lint, test (109 passed), rls (no migrations yet), build, demo) Design pass, motion, language QA, accessibility, performance, hardening, runbooks, COMPLETION_REPORT, tag v1.0.0
+- [ ] P10 (design pass done 23 Dec 2026: every screen, both looks. Evidence: axe-core WCAG A/AA on 23 views in both looks at 360 px → clean; no sideways overflow on the owner's screens at 360 px, five at 412 px in Kiswahili; `npm run check` → PASS shared, functions, lint, test (109 passed), rls (no migrations yet), build, demo; live site after deploy of `5442fdc`: `GET /` 200, `/api/health` ok, 22 owner screens and the lock screen opened at 360 px and 412 px → no sideways overflow, no page errors) Design pass, motion, language QA, accessibility, performance, hardening, runbooks, COMPLETION_REPORT, tag v1.0.0
 
 ## Environment variables (name | purpose | mock available?)
 Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
