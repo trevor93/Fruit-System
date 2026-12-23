@@ -43,7 +43,7 @@ export function Wateja() {
   return (
     <Page title={t.wateja} back right={<Btn onClick={() => setEdit({ name: '' })}><Plus size={18} />{t.add}</Btn>}>
       <label className="relative mb-3 block"><span className="sr-only">{t.find_customer}</span><Search size={20} className="absolute left-3 top-3.5 text-dim" /><input type="search" className={cx(inputCls, 'pl-10')} placeholder={t.find_customer} value={q} onChange={(e) => setQ(e.target.value)} /></label>
-      {!data.customers.length ? <Empty text={t.no_customers} action={<Btn onClick={() => setEdit({ name: '' })}>{t.first_customer}</Btn>} /> : <List>{rows.map((c) => <Row key={c.id} title={c.name} sub={[t[`ck_${c.kind}`], c.location_text].filter(Boolean).join(' · ')} value={(bal.get(c.id) ?? 0) > 0 ? kes(bal.get(c.id) ?? 0) : undefined} tone="rot" onClick={() => setOpen(c.id)} />)}</List>}
+      {!data.customers.length ? <Empty text={t.no_customers} action={<Btn onClick={() => setEdit({ name: '' })}>{t.first_customer}</Btn>} /> : <List>{rows.map((c) => <Row key={c.id} icon={<Avatar name={c.name} size={40} tone="neutral" />} title={c.name} sub={[t[`ck_${c.kind}`], c.location_text].filter(Boolean).join(' · ')} value={(bal.get(c.id) ?? 0) > 0 ? kes(bal.get(c.id) ?? 0) : undefined} tone="rot" onClick={() => setOpen(c.id)} />)}</List>}
       <div className="mt-4 grid gap-1">
         {contacts && <Btn tone="quiet" onClick={() => void contacts.select(['name', 'tel'], { multiple: true }).then((r) => addMany(r.map((x) => ({ name: x.name?.[0] ?? '', phone: x.tel?.[0] ?? '' })))).catch(() => undefined)}><Contact size={18} />{t.from_contacts}</Btn>}
         <Btn tone="quiet" onClick={() => setPaste('')}>{t.paste_list}</Btn>
@@ -158,7 +158,7 @@ export function Outbox() {
             <div className="flex items-center justify-between gap-2"><p className="text-s16 font-bold">{data.customers.find((c) => c.id === m.customer_id)?.name ?? m.to_phone}</p><Pill tone={m.status === 'failed' ? 'rot' : m.status === 'sent' ? 'leaf' : 'orange'}>{t[`pu_${m.purpose}`]}</Pill></div>
             <p className="mt-1 whitespace-pre-line break-words text-s16">{m.body}</p>
             <p className="mt-1 text-s14 text-dim">{ymd(m.created_at)} {hhmm(m.created_at)}</p>
-            {tab === 'draft' && <div className="mt-3 grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => act((d, a) => setMessage(d, a, m.id, 'dropped'), t.deleted)}><Trash2 size={18} />{t.delete}</Btn>{m.to_phone ? <a href={waLink(m.to_phone, m.body)} target="_blank" rel="noreferrer" onClick={() => act((d, a) => setMessage(d, a, m.id, 'sent'))} className="press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-orange px-4 text-s16 font-bold text-black"><WhatsAppIcon className="h-5 w-5" />{t.send}</a> : <Btn disabled><Send size={18} />{t.no_phone}</Btn>}</div>}
+            {tab === 'draft' && <div className="mt-3 grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => act((d, a) => setMessage(d, a, m.id, 'dropped'), t.deleted)}><Trash2 size={18} />{t.delete}</Btn>{m.to_phone ? <a href={waLink(m.to_phone, m.body)} target="_blank" rel="noreferrer" onClick={() => act((d, a) => setMessage(d, a, m.id, 'sent'))} className="nm-btn nm-btn-touch nm-btn-primary"><WhatsAppIcon className="h-5 w-5" />{t.send}</a> : <Btn disabled><Send size={18} />{t.no_phone}</Btn>}</div>}
           </Card>
         ))}
       </div>

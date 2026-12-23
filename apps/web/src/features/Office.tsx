@@ -10,7 +10,7 @@ import { dayText, pick, useT } from '@/i18n';
 import { pickPhoto } from '@/lib/photo';
 import { MpesaIcon } from '@/components/ServiceIcons';
 import { AlertRow, useAlerts } from './Leo';
-import { Btn, Chips, Empty, Field, Figure, H2, Keypad, List, Page, Pill, Row, Segmented, Sheet, Switch, cx, inputCls, numOf } from '@/components/ui';
+import { Btn, Chips, Empty, Field, Figure, H2, Keypad, Lamp, List, Page, Pill, Row, Segmented, Sheet, Switch, cx, inputCls, numOf } from '@/components/ui';
 
 const KINDS: SupplierKind[] = ['wholesaler', 'broker', 'farmer', 'transporter', 'other'];
 export function Wasambazaji() {
@@ -30,14 +30,14 @@ export function Wasambazaji() {
   const rows = [...data.suppliers].sort((a, b) => (bal.get(b.id) ?? 0) - (bal.get(a.id) ?? 0));
   return (
     <Page title={t.wasambazaji} back right={<Btn tone="plain" onClick={() => setEdit({ name: '' })}><Plus size={18} />{t.add}</Btn>}>
-      <div className="narrow text-s64 font-extrabold"><span className="mr-1 align-top text-s28 text-dim">KSh</span>{sum(owed, (x) => x.balance).toLocaleString('en-KE')}</div>
+      <Lamp value={sum(owed, (x) => x.balance)} className="mb-2" />
       <p className="mb-4 text-s16 text-dim">{t.you_owe_suppliers(owed.length)}</p>
       {!rows.length ? <Empty text={t.no_suppliers} action={<Btn onClick={() => setEdit({ name: '' })}>{t.add_supplier}</Btn>} /> : (
         <List>{rows.map((x) => { const q = r.suppliers.find((y) => y.supplier_id === x.id); const o = owed.find((y) => y.party.id === x.id); return <Row key={x.id} title={x.name} sub={[t[`sk_${x.kind}`], x.market, q && q.received ? t.spoil_pct(Math.round(q.spoil_pct)) : ''].filter(Boolean).join(' · ')} value={(bal.get(x.id) ?? 0) > 0 ? kes(bal.get(x.id) ?? 0) : undefined} valueSub={o ? t.since_days(o.oldest_days) : undefined} tone="rot" onClick={() => setOpen(x.id)} />; })}</List>
       )}
       {s && !pay && !edit && (
         <Sheet open onClose={() => setOpen(null)} title={s.name} footer={<div className="grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => setEdit(s)}>{t.edit}</Btn><Btn disabled={(bal.get(s.id) ?? 0) <= 0} onClick={() => setPay(s)}>{t.pay}</Btn></div>}>
-          <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.you_owe_short}</p><p className={cx('narrow text-s40 font-extrabold', (bal.get(s.id) ?? 0) > 0 && 'text-rot')}>{kes(bal.get(s.id) ?? 0)}</p></div>{s.phone && <a href={`tel:+${s.phone}`} aria-label={t.call(s.name)} className="press grid h-12 w-12 place-items-center rounded-xl border border-line"><Phone size={20} /></a>}</div>
+          <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.you_owe_short}</p><p className={cx('narrow text-s40 font-extrabold', (bal.get(s.id) ?? 0) > 0 && 'text-rot')}>{kes(bal.get(s.id) ?? 0)}</p></div>{s.phone && <a href={`tel:+${s.phone}`} aria-label={t.call(s.name)} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Phone size={20} /></a>}</div>
           {s.notes && <p className="text-s14 text-dim">{s.notes}</p>}
           {!!row?.prices.length && <><H2>{t.price_history}</H2><List className="!px-0 border-x-0 rounded-none bg-transparent">{row.prices.slice(-10).reverse().map((p, i) => { const q = data.products.find((x) => x.id === p.product_id); return <Row key={i} title={pick(lang, q)} sub={dayText(lang, ymd(p.at))} value={q?.stock_unit === 'gram' ? t.cost_kilo(kes(p.unit_milli)) : t.cost_each((p.unit_milli / 1000).toFixed(1))} />; })}</List></>}
           {row && <p className="mt-3 text-s16">{t.supplier_60(kes(row.bought_kes), Math.round(row.spoil_pct))}{row.estimate_pct !== null ? ` ${t.supplier_est(Math.round(row.estimate_pct))}` : ''}</p>}
@@ -94,7 +94,7 @@ export function Matumizi() {
   const e = data.expenses.find((x) => x.id === open);
   return (
     <Page title={t.matumizi} back>
-      <div className="grid grid-cols-3 gap-2">{CATS.map(([c, I]) => <button key={c} onClick={() => setCat(c)} className="press flex min-h-[84px] flex-col items-center justify-center gap-1.5 rounded-2xl border border-line bg-surface px-1 text-center text-s14 font-bold leading-tight"><span className="text-accent"><I size={24} /></span>{t[`ex_${c}`]}</button>)}</div>
+      <div className="grid grid-cols-3 gap-2">{CATS.map(([c, I]) => <button key={c} onClick={() => setCat(c)} className="press flex min-h-[84px] flex-col items-center justify-center gap-1.5 nm-card !rounded-panel px-1 text-center text-s14 font-bold leading-tight"><span className="text-accent"><I size={24} /></span>{t[`ex_${c}`]}</button>)}</div>
       <H2 right={<span className="narrow text-s20 font-bold">{kes(sum(rows, (x) => x.amount_kes))}</span>}>{t.this_month}</H2>
       {!rows.length ? <p className="text-s16 text-dim">{t.no_expenses}</p> : (
         <>
@@ -130,7 +130,7 @@ export function Leseni() {
   const nameOf = (i: Pick<ComplianceItem, 'kind' | 'subject_id'>) => `${COMPLIANCE_NAMES[i.kind][lang === 'sw' ? 1 : 0]}${i.subject_id ? `: ${data.staff.find((s) => s.id === i.subject_id)?.name ?? ''}` : ''}`;
   const show = (d: string) => dayText(lang, d, { day: 'numeric', month: 'short', year: 'numeric' });
   return (
-    <Page title={t.leseni} back sub={t.leseni_hint} right={<button aria-label={t.add} onClick={() => setAdding({ kind: 'business_permit', due: addDays(day, 30), days: '365', who: null })} className="press grid h-12 w-12 place-items-center rounded-xl border border-line"><Plus size={20} /></button>}>
+    <Page title={t.leseni} back sub={t.leseni_hint} right={<button aria-label={t.add} onClick={() => setAdding({ kind: 'business_permit', due: addDays(day, 30), days: '365', who: null })} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Plus size={20} /></button>}>
       <List>{rows.map(({ item, days_left, state }) => <Row key={item.id} icon={<ShieldCheck size={24} className={cx('shrink-0', state === 'overdue' ? 'text-rot' : state === 'ok' ? 'text-leaf' : 'text-ripe')} />} title={nameOf(item)} sub={item.last_done_on ? t.last_done(show(item.last_done_on)) : t.set_date} valueSub={<Pill tone={state === 'overdue' ? 'rot' : state === 'ok' ? 'leaf' : 'ripe'}>{days_left < 0 ? t.overdue_n(-days_left) : days_left > 60 ? show(item.next_due_on) : t.due_in(days_left)}</Pill>} onClick={() => { setOpen(item); setOn(day); setNote(''); setProof(null); }} />)}</List>
       {open && (
         <Sheet open onClose={() => setOpen(null)} title={nameOf(open)} footer={<Btn big className="w-full" onClick={() => { if (act((d, a) => markCompliance(d, a, open.id, on, note, proof), t.licence_done)) setOpen(null); }}>{t.mark_done}</Btn>}>

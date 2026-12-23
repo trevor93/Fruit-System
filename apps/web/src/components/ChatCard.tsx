@@ -19,7 +19,7 @@ export function ChatCard({ card }: { card: Card }) {
     </div>
   );
   return (
-    <div className="mt-2 w-full max-w-[320px] rounded-2xl border border-line bg-surface p-3">
+    <div className="nm-card mt-2 w-full max-w-[320px] p-4">
       <p className="wide text-s16 font-bold">{card.title}</p>
       <dl className={cx('mt-1', card.type === 'stats' ? 'grid grid-cols-2 gap-x-4 gap-y-2' : 'divide-y divide-line')}>
         {card.rows.map((r, i) => card.type === 'stats'

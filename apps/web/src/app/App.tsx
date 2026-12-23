@@ -51,7 +51,7 @@ export function App() {
   const body = shop ? <OrderPage /> : phase === 'opening' ? <Splash /> : phase === 'error' ? <Broken /> : phase === 'enrol' ? <Onboarding /> : user ? <Shell /> : <Lock />;
   return <>{body}<Toasts /></>;
 }
-const Splash = () => <div className="grid min-h-[100dvh] place-items-center"><img src="/logo-mark.svg" alt="" width={88} height={88} className="fade-in" /></div>;
+const Splash = () => <div className="deep lamp-top grid min-h-[100dvh] place-items-center bg-ground"><img src="/brand/fruitphil/basket.webp" alt="" width={578} height={378} className="fade-in w-52" /></div>;
 function Broken() {
   const t = useT();
   return <div className="mx-auto grid min-h-[100dvh] max-w-[420px] content-center gap-4 px-6 text-center"><p className="text-s20 font-bold">{t.storage_broken}</p><Btn big onClick={() => window.location.reload()}>{t.try_again}</Btn></div>;
@@ -59,7 +59,7 @@ function Broken() {
 
 /** Where a sideways swipe belongs to something else: typing, a sheet, a chart, a row that scrolls or slides sideways. */
 function swipeBlocked(el: HTMLElement | null, root: HTMLElement): boolean {
-  if (!el || el.closest('input, textarea, select, [role="dialog"], [data-noswipe], .recharts-wrapper')) return true;
+  if (!el || el.closest('input, textarea, select, [role="dialog"], [data-noswipe]')) return true;
   for (let n: HTMLElement | null = el; n && n !== root; n = n.parentElement) {
     const ox = getComputedStyle(n).overflowX;
     if ((ox === 'auto' || ox === 'scroll') && n.scrollWidth > n.clientWidth + 2) return true;

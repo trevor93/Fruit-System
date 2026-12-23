@@ -23,8 +23,8 @@ const ART: Record<string, ReactNode> = {
   other: <>{leaf}<circle cx="32" cy="36" r="22" fill="#8A5A2B" /><path d="M20 36h24M32 24v24" stroke="#F5EFE6" strokeWidth="4" strokeLinecap="round" /></>,
 };
 export function FruitArt({ k, photo, size = 44, className }: { k: string | null | undefined; photo?: string | null; size?: number; className?: string }) {
-  if (photo) return <img src={photo} alt="" className={`shrink-0 rounded-xl object-cover ${className ?? ''}`} style={{ width: size, height: size }} />;
-  return <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden className={`shrink-0 ${className ?? ''}`}>{ART[k ?? 'other'] ?? ART.other}</svg>;
+  if (photo) return <img src={photo} alt="" className={`shrink-0 rounded-xl object-cover ${className ?? ''}`} loading="lazy" style={{ width: size, height: size }} />;
+  return <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden className={`fruit shrink-0 ${className ?? ''}`}>{ART[k ?? 'other'] ?? ART.other}</svg>;
 }
 /** Which drawing a product gets: its own fruit, or its kind (cup, juice, platter). */
 export const artKey = (p: { key: string | null; kind: string } | undefined, itemKind?: string): string => (itemKind === 'platter' ? 'platter' : p?.key ?? (p?.kind === 'cut' ? 'cut' : p?.kind === 'juice' ? 'juice' : 'other'));

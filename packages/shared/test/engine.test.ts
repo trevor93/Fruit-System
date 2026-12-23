@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as E from '../src/engine';
 import { alerts, countAlarm, sellToday } from '../src/alerts';
-import { dayMoney } from '../src/cash';
+import { dayMoney, soldBy } from '../src/cash';
 import { balances, debtors, oldestUnpaid, supplierBalances } from '../src/ledger';
 import { businessDay, kes, normalizePhone, round5, weight } from '../src/money';
 import { buyingPlan, velocity } from '../src/plan';
@@ -264,5 +264,24 @@ describe('the buying plan', () => {
     const p = buyingPlan(n, '2026-11-24').lines[0]!;
     expect(p).toMatchObject({ usable: 0, pack: 'crate', packs: 2 }); // a crate was 21
     expect(p.units).toBeGreaterThanOrEqual(p.demand);
+  });
+});
+
+describe('today against last week, at the same hour', () => {
+  it('counts one business day up to a moment, without voided sales or other people', () => {
+    const { d: d0, ids } = stall();
+    const sale = (d: typeof d0, a: E.Actor) => E.recordSale(d, a, { items: [{ price_item_id: ids.piece, qty: 1 }], method: 'cash' });
+    let d = sale(d0, owner(at('2026-11-17', '23:50'))).data;            // the evening before: Tuesday's business day
+    d = sale(d, seller(at('2026-11-18', '03:00'))).data;                 // still Tuesday (the day starts 04:30)
+    d = sale(d, seller(at('2026-11-18', '09:00'))).data;
+    const gone = sale(d, seller(at('2026-11-18', '09:05')));
+    d = E.voidSale(gone.data, seller(at('2026-11-18', '09:06')), gone.sale.id, 'undo');
+    d = sale(d, owner(at('2026-11-18', '15:00'))).data;
+    const by = (time: string, who: string | null = null) => soldBy(d, Date.parse(at('2026-11-18', time)), who);
+    expect(by('04:00')).toBe(60);
+    expect(by('08:59')).toBe(0);
+    expect(by('09:30')).toBe(30);
+    expect(by('15:00')).toBe(60);
+    expect(by('15:00', 'sel')).toBe(30);
   });
 });

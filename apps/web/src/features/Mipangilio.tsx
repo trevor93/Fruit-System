@@ -135,7 +135,7 @@ function BizSheet({ part, onClose }: { part: Part; onClose: () => void }) {
           <>
             <p className="text-s16 text-dim">{t.zones_hint}</p>
             {Object.entries(s.zone_fees).map(([z, fee]) => <div key={z} className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-s16 font-semibold">{z}</span><input aria-label={`${t.delivery_fee}: ${z}`} className={cx(inputCls, 'num !w-28')} inputMode="numeric" value={String(fee)} onChange={(e) => set({ zone_fees: { ...s.zone_fees, [z]: numOf(e.target.value) } })} /><button aria-label={t.remove(z)} onClick={() => { const { [z]: _gone, ...rest } = s.zone_fees; set({ zone_fees: rest }); }} className="press grid h-12 w-12 place-items-center text-dim"><Trash2 size={18} /></button></div>)}
-            <div className="grid grid-cols-[1fr_96px_48px] items-end gap-2"><Field label={t.zone}><input className={inputCls} value={zone.name} onChange={(e) => setZone({ ...zone, name: e.target.value })} /></Field><Field label="KSh"><input className={cx(inputCls, 'num')} inputMode="numeric" value={zone.fee} onChange={(e) => setZone({ ...zone, fee: e.target.value })} /></Field><button aria-label={t.add} disabled={!zone.name.trim()} onClick={() => { set({ zone_fees: { ...s.zone_fees, [zone.name.trim()]: numOf(zone.fee) } }); setZone({ name: '', fee: '' }); }} className="press grid h-12 w-12 place-items-center rounded-xl bg-orange text-black disabled:opacity-40"><Plus size={20} /></button></div>
+            <div className="grid grid-cols-[1fr_96px_48px] items-end gap-2"><Field label={t.zone}><input className={inputCls} value={zone.name} onChange={(e) => setZone({ ...zone, name: e.target.value })} /></Field><Field label="KSh"><input className={cx(inputCls, 'num')} inputMode="numeric" value={zone.fee} onChange={(e) => setZone({ ...zone, fee: e.target.value })} /></Field><button aria-label={t.add} disabled={!zone.name.trim()} onClick={() => { set({ zone_fees: { ...s.zone_fees, [zone.name.trim()]: numOf(zone.fee) } }); setZone({ name: '', fee: '' }); }} className="press grid h-12 w-12 place-items-center rounded-full bg-orange text-black disabled:opacity-40"><Plus size={20} /></button></div>
           </>
         )}
         {part === 'assistant' && (
@@ -185,7 +185,7 @@ function AddFruit({ onClose, onMade }: { onClose: () => void; onMade: (id: strin
   const make = (p: Partial<Product>) => { let id = ''; if (act((d, a) => { const r = saveProduct(d, a, p); id = r.id; return r.data; })) onMade(id); };
   return (
     <Sheet open onClose={onClose} title={t.add_fruit}>
-      <div className="grid grid-cols-3 gap-2">{CATALOGUE.filter((c) => !have.has(c.key)).map(({ words: _w, sells: _s, ...c }) => <button key={c.key} onClick={() => make(c)} className="press flex min-h-[92px] flex-col items-center justify-center gap-1 rounded-2xl border border-line px-1 text-s14 font-bold"><FruitArt k={c.key ?? 'other'} size={38} />{pick(lang, c)}</button>)}</div>
+      <div className="grid grid-cols-3 gap-2">{CATALOGUE.filter((c) => !have.has(c.key)).map(({ words: _w, sells: _s, ...c }) => <button key={c.key} onClick={() => make(c)} className="press flex min-h-[92px] flex-col items-center justify-center gap-1 nm-card !rounded-panel px-1 text-s14 font-bold"><FruitArt k={c.key ?? 'other'} size={38} />{pick(lang, c)}</button>)}</div>
       <H2>{t.something_else}</H2>
       <div className="grid gap-3"><Field label={t.name}><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Segmented label={t.kind} value={kind} onChange={setKind} options={[{ value: 'fruit', label: t.k_fruit }, { value: 'cut', label: t.k_cut }, { value: 'juice', label: t.k_juice }, { value: 'other', label: t.k_other }]} />
@@ -228,7 +228,7 @@ function ProductForm({ p, onClose }: { p: Product; onClose: () => void }) {
         <Field label={t.prices} group>
           <div className="grid gap-3">
             {items.map((i, k) => { const set = (x: Partial<PriceItem>) => setItems(items.map((y, j) => (j === k ? { ...y, ...x } : y))); const tip = i.id ? priceAdvice(data, i as PriceItem) : null; return (
-              <div key={i.id ?? k} className="rounded-xl border border-line p-3">
+              <div key={i.id ?? k} className="nm-card p-4">
                 <div className="flex items-center justify-between gap-2"><span className="text-s16 font-semibold">{kindLabel(t, i.kind, i.qty)}</span><button aria-label={t.remove(kindLabel(t, i.kind, i.qty))} onClick={() => setItems(items.filter((_, j) => j !== k))} className="press grid h-11 w-11 place-items-center text-dim"><Trash2 size={18} /></button></div>
                 <div className="flex items-center gap-3"><input aria-label={`${t.price}: ${kindLabel(t, i.kind, i.qty)}`} className={cx(inputCls, 'num text-s20 font-bold')} inputMode="numeric" placeholder="KSh" value={i.price_kes || ''} onChange={(e) => set({ price_kes: numOf(e.target.value) })} />{i.kind === 'heap' && <Stepper label={t.in_heap} min={2} max={60} value={i.qty} onChange={(qty) => set({ qty })} />}</div>
                 {tip !== null && tip > (i.price_kes ?? 0) && <button onClick={() => set({ price_kes: tip })} className="mt-1 min-h-[44px] text-left text-s14 font-semibold text-ripe">{t.price_tip(kes(tip))}</button>}

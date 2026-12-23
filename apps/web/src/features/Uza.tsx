@@ -1,7 +1,7 @@
 // Sell (section 8 item 2). A tap on a tile adds it to the customer's basket; one tap on the orange button records the
 // sale, cash unless changed. Kilo tiles open the scale keypad. Busy mode counts taps and records them together.
 import { useMemo, useRef, useState } from 'react';
-import { Banknote, CheckCircle2, Clock, HandCoins, Split as SplitIcon, Undo2, X } from 'lucide-react';
+import { Banknote, Check, Clock, HandCoins, Minus, Split as SplitIcon, Undo2, X } from 'lucide-react';
 import {
   balances, canUndo, creditCheck, freshness, hhmm, kes, lifeLeft, liveSales, openBatches, priceLine, productOnHand, recordSale, sum, voidSale, weight,
   type Batch, type PayMethod, type PriceItem, type Product, type Sale, type SaleItem,
@@ -14,6 +14,7 @@ import { FruitArt, artKey } from '@/brand/fruits';
 import { MpesaIcon } from '@/components/ServiceIcons';
 import { CustomerPicker } from '@/components/CustomerPicker';
 import { Ribbon, FRESH_TONE } from '@/components/Fresh';
+import { kindLabel } from './Onboarding';
 import { Btn, Empty, Field, Figure, H2, Keypad, List, Page, Pill, Segmented, Sheet, cx, inputCls, numOf } from '@/components/ui';
 
 interface Tile { key: string; item: PriceItem; product: Product | undefined; batch: Batch | null; price: number; down: boolean; left: number | null }
@@ -61,7 +62,7 @@ export function Uza() {
   const items = [...basket.values()];
   const total = sum(items, (i) => priceLine(data, i).line_kes);
   const count = sum(items, (i) => i.qty ?? 1);
-  useBar(items.length ? 132 : 0);
+  useBar(items.length ? 146 : 0, true);
 
   const put = (tile: Tile, qty: number) => { const m = new Map(basket); if (qty > 0) m.set(tile.key, { price_item_id: tile.item.id, batch_id: tile.down ? tile.batch?.id : null, qty, tile }); else m.delete(tile.key); setBasket(m); };
   const tap = (tile: Tile) => {
@@ -88,7 +89,7 @@ export function Uza() {
   const start = b.business_day_start;
 
   return (
-    <Page title={t.tab_uza} right={<button role="switch" aria-checked={busy} aria-label={t.busy} onClick={() => setBusy(!busy)} className={cx('press min-h-[48px] rounded-xl px-3 text-s14 font-bold', busy ? 'bg-orange text-black' : 'border border-line')}>{t.busy}</button>}>
+    <Page title={t.tab_uza} right={<button role="switch" aria-checked={busy} aria-label={t.busy} onClick={() => setBusy(!busy)} className={cx('nm-btn nm-btn-touch px-4 text-[15px]', busy ? 'nm-btn-primary' : 'nm-btn-outline')}>{t.busy}</button>}>
       {busy && <p className="mb-3 text-s14 text-dim">{t.busy_hint}</p>}
       {!tiles.length && <Empty text={t.no_prices} action={user?.role === 'owner' ? <Btn onClick={() => go('mipangilio', 'prices')}>{t.add_prices}</Btn> : undefined} />}
       <div className="grid grid-cols-2 gap-2.5" data-testid="tiles">
@@ -97,21 +98,24 @@ export function Uza() {
           const out = x.left !== null && x.left <= 0;
           const life = x.batch ? lifeLeft(x.batch, day, start) : 0;
           return (
-            <div key={x.key} className={cx('relative rounded-2xl border bg-surface', inBasket ? 'border-orange' : x.down ? 'border-ripe' : 'border-line')}>
+            <div key={x.key} className={cx('nm-card relative overflow-hidden !rounded-panel transition-[border-color,box-shadow] duration-200', inBasket ? '!border-orange shadow-[0_0_0_1px_var(--accent)]' : x.down && '!border-ripe')}>
               <button onClick={() => tap(x)} data-tile={x.item.label}
                 onPointerDown={() => { longPress.current = false; held.current = setTimeout(() => { if (x.item.kind !== 'weight') { longPress.current = true; haptic(); setMany(x); } }, 480); }}
                 onPointerUp={() => held.current && clearTimeout(held.current)} onPointerLeave={() => held.current && clearTimeout(held.current)} onContextMenu={(e) => e.preventDefault()}
-                className={cx('press flex min-h-[132px] w-full select-none flex-col justify-between p-3 text-left', out && !inBasket && 'opacity-60')}>
-                <span className="flex items-start justify-between gap-2">
-                  <FruitArt k={artKey(x.product ?? { key: null, kind: 'other' }, x.item.kind)} photo={x.product?.photo} size={44} />
-                  {inBasket ? <span className="num grid h-9 min-w-9 place-items-center rounded-lg bg-orange px-2 text-s20 font-extrabold text-black">{inBasket.grams ? weight(inBasket.grams) : inBasket.qty}</span>
-                    : x.down ? <Pill tone={x.batch ? FRESH_TONE[freshness(x.batch, day)] : 'ripe'}>{t.marked_down}</Pill> : out ? <Pill>{t.finished}</Pill> : null}
+                className={'press flex w-full select-none flex-col text-left'}>
+                <span className="plate relative grid h-[88px] w-full place-items-center">
+                  <FruitArt k={artKey(x.product ?? { key: null, kind: 'other' }, x.item.kind)} photo={x.product?.photo} size={66} className={cx('transition-transform duration-200', inBasket ? 'scale-110' : out && 'opacity-40 grayscale')} />
+                  {inBasket ? <span className="num absolute right-2 top-2 grid h-9 min-w-9 place-items-center rounded-full bg-orange px-2.5 text-s20 font-extrabold text-black shadow-2">{inBasket.grams ? weight(inBasket.grams) : inBasket.qty}</span>
+                    : x.down ? <Pill tone={x.batch ? FRESH_TONE[freshness(x.batch, day)] : 'ripe'} className="absolute left-2 top-2">{t.marked_down}</Pill> : out ? <Pill className="absolute left-2 top-2">{t.finished}</Pill> : null}
                 </span>
-                <span className="mt-2 block text-s16 font-semibold leading-tight">{tileName(t, x, lang)}</span>
-                <span className="narrow mt-0.5 block text-s28 font-extrabold">{x.price}{x.item.kind === 'weight' && <span className="text-s14 font-semibold text-dim">{t.per_kilo}</span>}</span>
-                <Ribbon batch={x.batch} today={day} life={(x.product?.life_days ?? 1) || life || 1} className="mt-2" />
+                <span className="flex w-full flex-1 flex-col px-3 pb-3">
+                  <span className="block truncate text-s16 font-semibold leading-5">{x.product ? pick(lang, x.product) : x.item.label}</span>
+                  <span className="block truncate text-s14 text-dim">{x.item.kind === 'weight' ? t.per_kilo.trim() : kindLabel(t, x.item.kind, x.item.qty)}</span>
+                  <span className={cx('narrow mt-1 block text-s28 font-extrabold leading-8', out && !inBasket && 'text-dim')}><span className="mr-1 text-s14 font-medium text-dim">KSh</span>{x.price}</span>
+                  <Ribbon batch={x.batch} today={day} life={(x.product?.life_days ?? 1) || life || 1} className="mt-2.5" />
+                </span>
               </button>
-              {inBasket && <button aria-label={t.take_one(x.item.label)} onClick={() => put(x, x.item.kind === 'weight' ? 0 : (inBasket.qty ?? 1) - 1)} className="press absolute bottom-3 right-1 grid h-12 w-12 place-items-center rounded-xl text-dim"><X size={20} /></button>}
+              {inBasket && <button aria-label={t.take_one(x.item.label)} onClick={() => put(x, x.item.kind === 'weight' ? 0 : (inBasket.qty ?? 1) - 1)} className="press absolute left-1 top-1 grid h-12 w-12 place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full border border-edge bg-surface">{x.item.kind === 'weight' ? <X size={18} /> : <Minus size={18} />}</span></button>}
             </div>
           );
         })}
@@ -122,10 +126,10 @@ export function Uza() {
           <H2>{t.last_sales}</H2>
           <List>
             {last.map((s) => (
-              <div key={s.id} className="flex min-h-[56px] items-center gap-3 py-1.5">
-                {s.mpesa_status === 'pending' ? <Clock size={20} className="shrink-0 text-ripe" /> : s.method === 'mpesa' ? <MpesaIcon className="h-5 w-5" /> : <CheckCircle2 size={20} className="shrink-0 text-leaf" />}
+              <div key={s.id} className="flex min-h-[64px] items-center gap-3 py-2">
+                {s.mpesa_status === 'pending' ? <span className="nm-disc nm-tone-warning h-10 w-10"><Clock size={19} /></span> : s.method === 'mpesa' ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white"><MpesaIcon className="h-6 w-6" /></span> : <span className="nm-disc nm-tone-success h-10 w-10"><Check size={19} strokeWidth={2.6} /></span>}
                 <span className="min-w-0 flex-1"><span className="narrow block text-s20 font-bold">{kes(s.amount_kes)}</span><span className="block truncate text-s14 text-dim">{hhmm(s.created_at)} · {data.sale_lines.filter((l) => l.sale_id === s.id).map((l) => (l.qty_items > 1 ? `${l.qty_items} × ` : '') + l.label).join(', ')}</span></span>
-                {user && canUndo(user.role, s.staff_id, user.id, s.created_at, now) && <button onClick={() => (user.role === 'owner' && now - Date.parse(s.created_at) > 120_000 ? setVoiding(s) : act((d, a) => voidSale(d, a, s.id, 'undo'), t.undone))} aria-label={t.undo_sale(kes(s.amount_kes))} className="press grid h-12 w-12 shrink-0 place-items-center rounded-xl border border-line"><Undo2 size={20} /></button>}
+                {user && canUndo(user.role, s.staff_id, user.id, s.created_at, now) && <button onClick={() => (user.role === 'owner' && now - Date.parse(s.created_at) > 120_000 ? setVoiding(s) : act((d, a) => voidSale(d, a, s.id, 'undo'), t.undone))} aria-label={t.undo_sale(kes(s.amount_kes))} className="press grid h-12 w-12 shrink-0 place-items-center rounded-full border border-rule"><Undo2 size={20} /></button>}
               </div>
             ))}
           </List>
@@ -133,14 +137,14 @@ export function Uza() {
       )}
 
       {!!items.length && (
-        <div className="above-tabs no-print fixed inset-x-0 z-40 border-t border-line bg-surface px-3 pb-3 pt-2.5" data-testid="basket">
+        <div className="above-tabs sheet-in no-print fixed inset-x-0 z-40 rounded-t-sheet border-t border-rule bg-[var(--surface-2)] px-3 pb-3 pt-3 shadow-3" data-testid="basket">
           <div className="mx-auto max-w-[520px]">
             <Segmented label={t.how_paid} value={method} onChange={setMethod} options={[
               { value: 'cash', label: t.cash, icon: <Banknote size={18} className="max-[379px]:hidden" /> }, { value: 'mpesa', label: t.mpesa, icon: <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span> },
               { value: 'credit', label: t.credit, icon: <HandCoins size={18} className="max-[379px]:hidden" /> }, { value: 'split', label: t.split, icon: <SplitIcon size={18} className="max-[379px]:hidden" /> }]} />
-            <div className="mt-2 grid grid-cols-[48px_minmax(0,1fr)] gap-2">
-              <button aria-label={t.clear_basket} onClick={() => setBasket(new Map())} className="press grid h-[56px] place-items-center rounded-xl border border-line text-dim"><X size={22} /></button>
-              <button onClick={charge} data-testid="charge" className="press flex h-[56px] items-center justify-between gap-2 rounded-xl bg-orange px-4 text-black"><span className="text-s16 font-bold">{busy ? t.record_n(count) : t.record}</span><span className="narrow text-s28 font-extrabold">{kes(total)}</span></button>
+            <div className="mt-2.5 grid grid-cols-[60px_minmax(0,1fr)] gap-2">
+              <button aria-label={t.clear_basket} onClick={() => setBasket(new Map())} className="press grid h-[60px] place-items-center rounded-full border border-rule text-dim"><X size={22} /></button>
+              <button onClick={charge} data-testid="charge" className="press flex h-[60px] items-center justify-between gap-2 rounded-full bg-orange px-6 text-black shadow-2"><span className="text-s20 font-bold">{busy ? t.record_n(count) : t.record}</span><span className="narrow text-s28 font-extrabold">{kes(total)}</span></button>
             </div>
           </div>
         </div>
@@ -175,7 +179,7 @@ function ScaleSheet({ tile, onClose, onAdd }: { tile: Tile | null; onClose: () =
   return (
     <Sheet open onClose={close} title={pick(lang, tile.product)} footer={<Btn big className="w-full" disabled={!line} onClick={() => { onAdd(tile, input); setV(''); }}>{line ? `${t.add} · ${weight(line.grams ?? 0)} · ${kes(line.line_kes)}` : t.add}</Btn>}>
       <Segmented label={t.scale} value={mode} onChange={(m) => { setMode(m); setV(''); }} options={[{ value: 'kg', label: t.by_weight }, { value: 'money', label: t.by_money }]} className="mb-4" />
-      {mode === 'kg' && <div className="mb-3 grid grid-cols-4 gap-2">{[['¼', '0.25'], ['½', '0.5'], ['1', '1'], ['2', '2']].map(([l, x]) => <button key={x} onClick={() => setV(x!)} className="press min-h-[48px] rounded-xl border border-line text-s16 font-bold">{l} kg</button>)}</div>}
+      {mode === 'kg' && <div className="mb-3 grid grid-cols-4 gap-2">{[['¼', '0.25'], ['½', '0.5'], ['1', '1'], ['2', '2']].map(([l, x]) => <button key={x} onClick={() => setV(x!)} className="nm-chip justify-center !px-0 text-s16">{l} kg</button>)}</div>}
       <Figure value={v} pre={mode === 'money' ? 'KSh' : undefined} unit={mode === 'kg' ? 'kg' : undefined} hint={line ? (mode === 'kg' ? kes(line.line_kes) : weight(line.grams ?? 0)) : `${kes(tile.price)}${t.per_kilo}`} />
       <Keypad value={v} onChange={setV} dot={mode === 'kg'} max={5} />
     </Sheet>

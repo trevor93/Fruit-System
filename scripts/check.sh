@@ -2,8 +2,8 @@
 # Every check a push must pass, at the same time. The build runs `tsc` for the web app itself.
 cd "$(dirname "$0")/.."
 out=$(mktemp -d); trap 'rm -rf "$out"' EXIT
-names=(shared functions lint test rls build)
-cmds=("npm run typecheck -w @fruit/shared" "npx tsc -p netlify" "npm run lint" "npm run test" "npm run test:rls" "npm run build")
+names=(shared functions lint test rls build demo)
+cmds=("npm run typecheck -w @fruit/shared" "npx tsc -p netlify" "npm run lint" "npm run test" "npm run test:rls" "npm run build" "npm run build:demo")
 pids=()
 for i in "${!names[@]}"; do bash -c "${cmds[$i]}" >"$out/${names[$i]}" 2>&1 & pids+=($!); done
 bad=0

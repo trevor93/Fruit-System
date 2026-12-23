@@ -29,6 +29,14 @@ export function dayMoney(d: FruitData, day: string, staffId: string | null) {
       sum(d.supplier_ledger.filter((l) => l.type === 'payment' && l.from_box && l.method === 'cash' && !l.purchase_id && on(l.created_at) && mine(l.created_by)), (l) => l.amount_kes),
   };
 }
+/** What was sold on the business day of `until`, up to that moment. Today is compared with last week at the same hour. */
+export function soldBy(d: FruitData, until: number, staffId: string | null): number {
+  const start = biz(d).business_day_start;
+  const day = businessDay(until, start);
+  const near = d.sales.filter((s) => { const at = Date.parse(s.created_at); return at > until - 86_400_000 && at <= until; });
+  const voided = new Set(d.sales.filter((s) => s.void_of).map((s) => s.void_of));
+  return sum(near.filter((s) => s.status === 'complete' && !voided.has(s.id) && businessDay(s.created_at, start) === day && (staffId === null || s.staff_id === staffId)), (s) => s.amount_kes);
+}
 export const expectedCash = (openingFloat: number, m: ReturnType<typeof dayMoney>): number => openingFloat + m.cashSales + m.cashPayments - m.payouts;
 
 /** A shortage beyond tolerance, or three shortages in a person's last five closes. */

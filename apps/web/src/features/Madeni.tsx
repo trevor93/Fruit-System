@@ -3,12 +3,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { Banknote, HandCoins, MessageCircle, Phone, Plus } from 'lucide-react';
 import { addDebt, balances, debtors, draftMessage, hhmm, kes, recordPayment, reminderText, sum, waLink, setMessage, ymd, type AgeBucket, type Customer, type Debtor, type PayMethod } from '@fruit/shared';
+import { Avatar } from '@/components/Chrome';
 import { useApp, useCan, useDay } from '@/lib/store';
 import { useBiz, useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { MpesaIcon, WhatsAppIcon } from '@/components/ServiceIcons';
 import { CustomerPicker } from '@/components/CustomerPicker';
-import { Btn, Empty, Field, Figure, Keypad, Page, Row, Segmented, Sheet, cx, inputCls, numOf } from '@/components/ui';
+import { Lamp, Btn, Empty, Field, Figure, Keypad, Page, Row, Segmented, Sheet, cx, inputCls, numOf } from '@/components/ui';
 
 export function Madeni() {
   const t = useT();
@@ -27,11 +28,10 @@ export function Madeni() {
   const shown = tab === 'all' ? list : by(tab);
   return (
     <Page title={t.tab_madeni} right={can('debt_record') ? <Btn tone="plain" onClick={() => setAdding(true)}><Plus size={18} />{t.debt}</Btn> : undefined}>
-      <div className="narrow text-s64 font-extrabold" data-testid="debt-total"><span className="mr-1 align-top text-s28 text-dim">KSh</span>{total.toLocaleString('en-KE')}</div>
-      <p className="mb-4 text-s16 text-dim">{t.n_owe(list.length)}</p>
+      <Lamp value={total} testId="debt-total" foot={t.n_owe(list.length)} className="mb-4" />
       {!!list.length && <Segmented label={t.age} value={tab} onChange={setTab} options={[{ value: 'all', label: t.all }, { value: '0-7', label: t.age_week }, { value: '8-30', label: t.age_month }, { value: '30+', label: t.age_old }]} className="mb-3" />}
       {!list.length ? <Empty text={t.no_debts} /> : !shown.length ? <p className="py-4 text-s16 text-dim">{t.none_here}</p> : (
-        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+        <div className="divide-y divide-line overflow-hidden nm-card">
           {shown.map((d) => <DebtRow key={d.party.id} d={d} onOpen={() => setOpen(d.party.id)} onPay={() => setPay(d.party.id)} onRemind={can('reminders') ? () => setRemind(d) : undefined} />)}
         </div>
       )}
@@ -55,9 +55,9 @@ function DebtRow({ d, onOpen, onPay, onRemind }: { d: Debtor; onOpen: () => void
       onPointerDown={(e) => { start.current = { x: e.clientX, y: e.clientY }; moved.current = false; }}
       onPointerMove={(e) => { if (!start.current) return; const x = e.clientX - start.current.x; if (Math.abs(x) > 12 && Math.abs(x) > Math.abs(e.clientY - start.current.y)) { moved.current = true; setDx(Math.max(-120, Math.min(120, !onRemind && x < 0 ? 0 : x))); } }}
       onPointerUp={end} onPointerCancel={() => { start.current = null; setDx(0); }} onPointerLeave={() => start.current && end()}>
-      {dx !== 0 && <div className={cx('absolute inset-0 flex items-center px-4 text-s16 font-bold text-black', dx > 0 ? 'justify-start bg-[#3FB950]' : 'justify-end bg-orange')}>{dx > 0 ? t.pay : t.remind}</div>}
+      {dx !== 0 && <div className={cx('absolute inset-0 flex items-center px-4 text-s16 font-bold text-black', dx > 0 ? 'justify-start bg-[var(--success)]' : 'justify-end bg-orange')}>{dx > 0 ? t.pay : t.remind}</div>}
       <button onClick={() => !moved.current && onOpen()} className="relative flex min-h-[68px] w-full select-none items-center gap-3 bg-surface px-4 text-left" style={{ transform: dx ? `translateX(${dx}px)` : undefined }}>
-        <i className={cx('h-9 w-1 shrink-0 rounded', d.bucket === '0-7' ? 'bg-leaf' : d.bucket === '8-30' ? 'bg-ripe' : 'bg-rot')} />
+        <Avatar name={d.party.name} size={40} tone={d.bucket === '0-7' ? 'success' : d.bucket === '8-30' ? 'warning' : 'danger'} />
         <span className="min-w-0 flex-1"><span className="block truncate text-s16 font-semibold">{d.party.name}</span><span className="block text-s14 text-dim">{t.since_days(d.oldest_days)}</span></span>
         <span className={cx('narrow text-s20 font-bold', d.bucket === '30+' && 'text-rot')}>{kes(d.balance)}</span>
       </button>
@@ -78,7 +78,7 @@ export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit }: { id: st
   return (
     <Sheet open onClose={onClose} title={c.name} footer={<div className="grid grid-cols-2 gap-2">{d && onRemind && can('reminders') ? <Btn tone="plain" onClick={() => onRemind(d)}><WhatsAppIcon className="h-5 w-5" />{t.remind}</Btn> : onEdit ? <Btn tone="plain" onClick={() => onEdit(c)}>{t.edit}</Btn> : <span />}<Btn tone="leaf" disabled={bal <= 0} onClick={() => onPay(c.id)}>{t.pay}</Btn></div>}>
       <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.balance}</p><p className={cx('narrow text-s40 font-extrabold', bal > 0 ? 'text-rot' : 'text-leaf')}>{kes(bal)}</p></div>
-        {c.phone && <a href={`tel:+${c.phone}`} className="press grid h-12 w-12 place-items-center rounded-xl border border-line" aria-label={t.call(c.name)}><Phone size={20} /></a>}</div>
+        {c.phone && <a href={`tel:+${c.phone}`} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface" aria-label={t.call(c.name)}><Phone size={20} /></a>}</div>
       {(c.location_text || c.landmark) && <p className="mt-1 text-s14 text-dim">{[c.location_text, c.landmark].filter(Boolean).join(', ')}</p>}
       <div className="mt-3 divide-y divide-line border-y border-line">
         {rows.map((l) => <Row key={l.id} title={l.type === 'charge' ? (l.order_id ? data.orders.find((o) => o.id === l.order_id)?.code ?? t.order : l.note || t.bought_credit) : l.type === 'payment' ? t.paid_by(l.method === 'mpesa' ? 'M-Pesa' : t.cash) : t.adjusted} sub={`${ymd(l.created_at)} ${hhmm(l.created_at)}`} value={`${l.type === 'payment' ? '−' : ''}${kes(l.amount_kes)}`} tone={l.type === 'payment' ? 'leaf' : undefined} />)}
@@ -136,7 +136,7 @@ export function ReminderSheet({ d, onClose }: { d: Debtor | null; onClose: () =>
   return (
     <Sheet open onClose={close} title={t.remind_title(c.name)} footer={
       <div className="grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => { if (save(false)) close(); }}>{t.save_for_later}</Btn>
-        {c.phone ? <a href={waLink(c.phone, body)} target="_blank" rel="noreferrer" onClick={() => { if (save(true)) close(); }} className="press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-orange px-4 text-s16 font-bold text-black"><WhatsAppIcon className="h-5 w-5" />{t.send}</a> : <Btn disabled>{t.no_phone}</Btn>}</div>}>
+        {c.phone ? <a href={waLink(c.phone, body)} target="_blank" rel="noreferrer" onClick={() => { if (save(true)) close(); }} className="nm-btn nm-btn-touch nm-btn-primary"><WhatsAppIcon className="h-5 w-5" />{t.send}</a> : <Btn disabled>{t.no_phone}</Btn>}</div>}>
       <Field label={t.message}><textarea className={cx(inputCls, 'min-h-[160px] py-3 leading-relaxed')} value={body} onChange={(e) => setText(e.target.value)} /></Field>
       {c.phone && <a href={`sms:+${c.phone}?body=${encodeURIComponent(body)}`} onClick={() => save(true)} className="mt-2 inline-flex min-h-[48px] items-center gap-2 text-s16 font-semibold text-accent"><MessageCircle size={18} />{t.by_sms}</a>}
     </Sheet>

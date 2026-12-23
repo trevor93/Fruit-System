@@ -1,5 +1,5 @@
 # Fruit System — Project Status
-Last updated: 2026-12-22 | Phase: 1 | Overall: 45%
+Last updated: 2026-12-23 | Phase: 2 | Overall: 50%
 
 ## How to run (always current)
 `npm install`, then `npm run demo` (a made-up month, PINs shown on the lock screen) or `npm run dev` (an empty book).
@@ -7,7 +7,8 @@ Last updated: 2026-12-22 | Phase: 1 | Overall: 45%
 
 ## Architecture snapshot
 npm workspaces: `packages/shared` (pure domain logic), `apps/web` (React PWA), `netlify/functions`, `supabase/`, `agent/`, `android/`.
-Live site: https://beth-water-system.netlify.app (Netlify site `beth-water-system`, deploys from `main`).
+Live site: https://beth-water-system.netlify.app (Netlify site `beth-water-system`, deploys from `main`). It shows the sample book for now (D25).
+Look: the Naim design system, theme Soko, copied by `node scripts/naim-design.mjs <system's project folder>` (D27).
 
 ## Agreement checklist (section 2 rows, each [x] with evidence: command + observed result)
 - [ ] Sales by piece, heap, kilo, cup, juice; cash or M-Pesa; offline (F3)
@@ -37,8 +38,8 @@ Live site: https://beth-water-system.netlify.app (Netlify site `beth-water-syste
 
 ## Phase progress (- [x] done (commit) / - [ ] next ← RESUME HERE)
 - [x] P0 Repo, status/DECISIONS, tokens, CI, both languages, brand packs. Evidence: `npm run check` → PASS shared, functions, lint, test (108 passed), rls (no migrations yet), build (index 748 kB, 238 kB gzip).
-- [ ] P1 Schema, RLS + tests, PIN, engine (batches, FIFO), sync, mock seed ← RESUME HERE. Done: engine, PIN, demo month (108 tests). Left: migrations, RLS tests, enrolment and sync against a real Postgres.
-- [ ] P2 (screens written, looked at at 360 px and 412 px with the demo month; journeys not run yet) Today, Sell (pieces, heaps, kilo keypad), Busy mode, lock screen
+- [ ] P1 Schema, RLS + tests, PIN, engine (batches, FIFO), sync, mock seed. WAITS for the founder (D26). Done: engine, PIN, demo month (108 tests). Left: migrations, RLS tests, enrolment and sync against a real Postgres.
+- [ ] P2 ← RESUME HERE (screens redrawn with the design system and looked at at 360 px and 412 px; next: journeys 1 to 8 as Playwright tests) Today, Sell (pieces, heaps, kilo keypad), Busy mode, lock screen
 - [ ] P3 Buying, Stock, freshness, spoilage, markdowns
 - [ ] P4 Close the day (cash + stock), buying plan
 - [ ] P5 Orders, customers, rider mode, public order page
@@ -46,7 +47,7 @@ Live site: https://beth-water-system.netlify.app (Netlify site `beth-water-syste
 - [ ] P7 Daraja C2B + STK (sandbox), Pochi SMS, Reconcile
 - [ ] P8 Expenses, reports, compliance, printables, export
 - [ ] P9 fruit-mcp, Hermes profiles, proxy, voice, briefs, offline assistant, stickers, Android
-- [ ] P10 Design pass, motion, language QA, accessibility, performance, hardening, runbooks, COMPLETION_REPORT, tag v1.0.0
+- [ ] P10 (design pass done 23 Dec 2026: every screen, both looks. Evidence: axe-core WCAG A/AA on 23 views in both looks at 360 px → clean; no sideways overflow on the owner's screens at 360 px, five at 412 px in Kiswahili; `npm run check` → PASS shared, functions, lint, test (109 passed), rls (no migrations yet), build, demo) Design pass, motion, language QA, accessibility, performance, hardening, runbooks, COMPLETION_REPORT, tag v1.0.0
 
 ## Environment variables (name | purpose | mock available?)
 Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
@@ -55,10 +56,10 @@ Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
 - The Supabase connector is refused on `naim-local` ("You do not have permission to perform this action"), so migrations are proven on a local Postgres only (D9).
 
 ## What remains (ordered)
-1. P0 to P10 above.
-2. From the founder: switch the Supabase connector to `naim-local`; put the service-role key in the site's Netlify variables; add `app.naim.fruit` to the Firebase project `naim-apps`.
+1. Journeys 1 to 8 as browser tests on the sample book; then the Android app, runbooks and the completion report.
+2. When the founder says go (D26): the database (P1), the server functions, M-Pesa, Hermes's own profiles, and the two lines in `netlify.toml` (D25).
+3. From the founder: the go for the database, with the Supabase connector switched to `naim-local`; `app.naim.fruit` in the Firebase project `naim-apps`; the original logo file (the picture given touches both edges and is 640 px wide, too small for print).
 
 ## Handoff note (2–4 lines, overwritten at the end of every session)
-Session of 2026-12-22: read the master prompt and the Water System; the Netlify site exists and is linked to `main`.
-The care payment, its notice and the lock are in the app, switched off (D24).
-All screens are written and look right at 360 and 412 px. Next: P1 database (migrations, RLS tests on local Postgres), then the server functions, then the journeys. Founder answers so far: build on a local Postgres, switch Supabase later.
+Session of 2026-12-23: the client's own logo, the Naim design system on every screen, and the sample book on the live site. The database waits for the founder (D26).
+The care payment, its notice and the lock are in the app, switched off (D24). Next: journeys 1 to 8 as tests. A review of the first big commit is with the founder; its findings are not fixed until they choose.

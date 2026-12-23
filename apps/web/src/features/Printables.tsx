@@ -31,8 +31,8 @@ export function Printables() {
     <Page title={t.printables} back>
       <Segmented className="no-print" label={t.printables} value={what} onChange={setWhat} options={[{ value: 'board', label: t.price_board }, { value: 'crates', label: t.crates }, { value: 'cups', label: t.cups }, { value: 'receipt', label: t.receipt }]} />
       {what === 'board' && (
-        <div className={`${paper} max-w-[440px] rounded-lg p-5`}>
-          <div className="flex items-start justify-between gap-3"><Wordmark name={b.name} brand={b.brand_key} size={28} />{qr && <img src={qr} alt="QR" className="h-24 w-24 shrink-0" />}</div>
+        <div className={`${paper} max-w-[440px] overflow-hidden rounded-b-panel px-5 pb-5`}>
+          <div className="deep -mx-5 flex items-center justify-between gap-3 bg-ground p-4 [print-color-adjust:exact]"><Wordmark name={b.name} brand={b.brand_key} size={30} />{qr && <img src={qr} alt="QR" className="h-20 w-20 shrink-0 rounded-lg bg-white" />}</div>
           <table className="mt-3 w-full text-left"><tbody>{items.map((i) => { const p = prod(i.product_id); return <tr key={i.id} className="border-t border-black/20"><td className="w-10 py-1.5"><FruitArt k={artKey(p ?? { key: null, kind: 'other' }, i.kind)} photo={p?.photo} size={32} /></td><td className="py-1.5 text-[17px] font-bold leading-tight">{p ? pick(lang, p) : i.label}<span className="block text-[13px] font-medium">{kindLabel(t, i.kind, i.qty)}</span></td><td className="narrow whitespace-nowrap py-1.5 text-right text-[26px] font-extrabold">{kes(i.price_kes)}</td></tr>; })}</tbody></table>
           <div className="mt-3 flex items-center justify-between gap-3 border-t-4 border-[#FF7A00] pt-3 text-[15px] font-bold"><span>{payTo(b) && <><MpesaFull className="mb-1 h-6 w-auto" /><br />{payTo(b)}</>}</span><span className="text-right">{b.opening_hours.open}–{b.opening_hours.close}<br />{t.scan_to_order}</span></div>
         </div>

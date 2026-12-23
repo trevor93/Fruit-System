@@ -12,9 +12,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['icon-64.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
-        name: 'Fruit System', short_name: 'Fruit', description: 'Sell, buy and count fruit, waste less, and know who owes you.', lang: 'en',
+        name: 'FruitPhil', short_name: 'FruitPhil', description: 'Sell, buy and count fruit, waste less, and know who owes you.', lang: 'en',
         theme_color: '#000000', background_color: '#000000', display: 'standalone', start_url: '/',
         icons: [
           { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -22,7 +22,7 @@ export default defineConfig({
           { src: '/icon-maskable.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/\.netlify\//], globIgnores: ['downloads/**'] },
+      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/\.netlify\//], globIgnores: ['downloads/**'] },
     }),
   ],
   build: { target: 'es2020', chunkSizeWarningLimit: 700, outDir: demo ? 'dist-demo' : 'dist' },

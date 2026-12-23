@@ -33,7 +33,7 @@ export function Onboarding() {
   const step = steps[n] as Step;
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState('');
-  const [f, setF] = useState({ name: '', phone: '', business: '', market: '', stall: '', brand: 'custom' as BrandKey });
+  const [f, setF] = useState({ name: '', phone: '', business: 'FruitPhil', market: '', stall: '', brand: 'fruitphil' as BrandKey });
   const [pin, setPin] = useState('');
   const [again, setAgain] = useState<string | null>(null);
   const [fruit, setFruit] = useState<Record<string, StartPrice[]>>({});
@@ -77,12 +77,13 @@ export function Onboarding() {
   const priced = chosen.length > 0 && chosen.every((k) => fruit[k]!.some((p) => p.price_kes > 0));
 
   return (
+    <div className="deep lamp-top min-h-[100dvh] bg-ground">
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col px-4 pb-safe pt-safe">
       <div className="flex min-h-[72px] items-center justify-between gap-3">
         {n > 0 ? <button aria-label={t.back} onClick={() => (step === 'pin' && again !== null ? (setAgain(null), setPin('')) : setN(n - 1))} className="press -ml-3 grid h-12 w-12 place-items-center"><ChevronLeft size={26} /></button> : <Wordmark name={f.business || 'Fruit System'} brand={f.brand} size={24} />}
         <LangButton />
       </div>
-      <div className="mb-5 flex gap-1" aria-hidden>{steps.map((s, i) => <span key={s} className={cx('h-1.5 flex-1 rounded', i <= n ? 'bg-orange' : 'bg-line')} />)}</div>
+      <div className="mb-5 flex gap-1" aria-hidden>{steps.map((s, i) => <span key={s} className={cx('h-1.5 flex-1 rounded-full transition-colors duration-500', i <= n ? 'bg-orange' : 'bg-rule')} />)}</div>
 
       {step === 'code' && (
         <form className="grid gap-4" onSubmit={(e) => { e.preventDefault(); void join(); }}>
@@ -127,11 +128,11 @@ export function Onboarding() {
               const on = fruit[c.key];
               const setPrice = (i: number, p: Partial<StartPrice>) => setFruit({ ...fruit, [c.key]: on!.map((x, j) => (j === i ? { ...x, ...p } : x)) });
               return (
-                <div key={c.key} className={cx('rounded-2xl border bg-surface', on ? 'border-orange' : 'border-line')}>
+                <div key={c.key} className={cx('nm-card transition-colors', on && '!border-orange')}>
                   <button type="button" aria-pressed={!!on} onClick={() => { const { [c.key]: gone, ...rest } = fruit; setFruit(gone ? rest : { ...fruit, [c.key]: startPrices(c.key) }); }} className="flex min-h-[60px] w-full items-center gap-3 px-3 text-left">
                     <FruitArt k={c.key} size={40} />
                     <span className="flex-1 text-s16 font-bold">{lang === 'sw' ? c.name_sw : c.name_en}</span>
-                    <span className={cx('grid h-7 w-7 place-items-center rounded-lg', on ? 'bg-orange text-black' : 'border-2 border-line')}>{on && <Check size={18} strokeWidth={3} />}</span>
+                    <span className={cx('grid h-8 w-8 place-items-center rounded-full', on ? 'bg-orange text-black' : 'border-2 border-edge')}>{on && <Check size={18} strokeWidth={3} />}</span>
                   </button>
                   {on && (
                     <div className="grid gap-3 px-3 pb-3">
@@ -165,6 +166,7 @@ export function Onboarding() {
           <Btn big type="submit" disabled={busy}>{busy ? t.wait : t.ob_open}</Btn>
         </form>
       )}
+    </div>
     </div>
   );
 }

@@ -10,7 +10,7 @@ import { pick, useBiz, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
 import { CrateStack, FRESH_COLOR, FRESH_TONE, Ribbon } from '@/components/Fresh';
 import { CupsSheet, MarkdownSheet } from '@/components/BatchSheets';
-import { Btn, Card, Empty, Figure, Keypad, Page, Pill, Sheet, cx, inputCls, numOf } from '@/components/ui';
+import { Btn, Card, Empty, Figure, H2, Keypad, Page, Pill, Sheet, cx, inputCls, numOf } from '@/components/ui';
 
 /** Typed on a scale in kilos, kept in grams. */
 export const toUnits = (v: string, p: Pick<Product, 'stock_unit'>) => (p.stock_unit === 'gram' ? Math.round((Number(v) || 0) * 1000) : numOf(v));
@@ -34,28 +34,32 @@ export function Stoo() {
   const p = data.products.find((x) => x.id === open);
   return (
     <Page title={t.tab_stoo} sub={value !== null ? t.stock_value(kes(value)) : undefined}>
-      <div className="mb-4 grid grid-cols-4 gap-2">
-        {([[t.nunua, Store, () => go('nunua'), can('buy')], [t.qa_spoiled, Trash2, () => go('upotevu'), can('spoil')], [t.qa_cups, CupSoda, () => setCups(true), can('cups')], [t.count, ClipboardCheck, () => setCount(true), can('count')]] as const).filter((x) => x[3]).map(([l, I, run]) => (
-          <button key={l} onClick={run} className="press flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-surface text-s14 font-bold"><I size={22} className="text-accent" /><span className="max-w-full truncate px-1">{l}</span></button>
+      <div className="mb-5 grid auto-cols-fr grid-flow-col gap-2">
+        {([[t.nunua, Store, () => go('nunua'), can('buy')], [t.upotevu, Trash2, () => go('upotevu'), can('spoil')], [t.qa_cups, CupSoda, () => setCups(true), can('cups')], [t.count, ClipboardCheck, () => setCount(true), can('count')]] as const).filter((x) => x[3]).map(([l, I, run]) => (
+          <button key={l} onClick={run} className="press nm-card flex min-h-[76px] flex-col items-center justify-center gap-1.5 !rounded-panel text-[15px] font-bold"><I size={22} className="text-accent" /><span className="max-w-full truncate px-1">{l}</span></button>
         ))}
       </div>
       {!rows.length && <Empty text={t.no_products} action={can('settings') ? <Btn onClick={() => go('mipangilio', 'prices')}>{t.add_fruit}</Btn> : undefined} />}
-      <div className="divide-y divide-line border-y border-line">
-        {rows.map(({ p, n, batches }) => {
+      <div className="grid gap-2.5">
+        {rows.filter((x) => x.n > 0).map(({ p, n, batches }) => {
           const first = batches[0];
           return (
-            <button key={p.id} onClick={() => setOpen(p.id)} className="flex min-h-[84px] w-full items-center gap-3 py-2 text-left">
-              <FruitArt k={artKey(p)} photo={p.photo} size={44} className={n > 0 ? '' : 'opacity-40'} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-s16 font-semibold">{pick(lang, p)}</span>
-                <span className={cx('narrow block text-s28 font-extrabold leading-tight', n <= 0 && 'text-dim')}>{n > 0 ? units(n, p.stock_unit) : t.finished}</span>
-                {first && <span className="block text-s14" style={{ color: FRESH_COLOR[freshness(first, day)] }}>{lifeText(t, first, day)}</span>}
+            <button key={p.id} onClick={() => setOpen(p.id)} className="press nm-card flex w-full items-center gap-3 overflow-hidden !rounded-panel pr-4 text-left">
+              <span className="plate grid w-[84px] shrink-0 place-items-center self-stretch"><FruitArt k={artKey(p)} photo={p.photo} size={56} /></span>
+              <span className="min-w-0 flex-1 py-3">
+                <span className="flex items-baseline justify-between gap-2"><span className="min-w-0 truncate text-s16 font-semibold">{pick(lang, p)}</span>{first && <span className="shrink-0 text-s14 font-medium" style={{ color: FRESH_COLOR[freshness(first, day)] }}>{lifeText(t, first, day)}</span>}</span>
+                <span className="mt-0.5 flex items-end justify-between gap-3"><span className="narrow block text-s28 font-extrabold leading-8">{units(n, p.stock_unit)}</span><CrateStack d={data} batches={batches} today={day} /></span>
               </span>
-              <CrateStack d={data} batches={batches} today={day} />
             </button>
           );
         })}
       </div>
+      {rows.some((x) => x.n <= 0) && (
+        <>
+          <H2>{t.finished}</H2>
+          <div className="flex flex-wrap gap-2">{rows.filter((x) => x.n <= 0).map(({ p }) => <button key={p.id} onClick={() => setOpen(p.id)} className="nm-chip !pl-2 text-s16"><FruitArt k={artKey(p)} photo={p.photo} size={30} className="opacity-60" />{pick(lang, p)}</button>)}</div>
+        </>
+      )}
       <ProductSheet p={p} onClose={() => setOpen(null)} />
       <CupsSheet open={cups} onClose={() => setCups(false)} />
       <CountSheet open={count} onClose={() => setCount(false)} />
@@ -90,7 +94,7 @@ function ProductSheet({ p, onClose }: { p: Product | undefined; onClose: () => v
         {!batches.length && <p className="text-s16 text-dim">{t.none_left}</p>}
         <div className="grid gap-3">
           {batches.map((x) => (
-            <div key={x.id} className="rounded-2xl border border-line p-3">
+            <div key={x.id} className="nm-card p-4">
               <div className="flex items-baseline justify-between gap-3"><span className="narrow text-s28 font-extrabold">{units(onHand(data, x), p.stock_unit)}</span><Pill tone={FRESH_TONE[freshness(x, day)]}>{lifeText(t, x, day)}</Pill></div>
               <p className="text-s14 text-dim">{t.came(new Date(x.received_at).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' }))} {hhmm(x.received_at)}{x.grade ? ` · ${t.grade} ${x.grade}` : ''}{can('see_costs') && x.unit_cost_kes_milli ? ` · ${p.stock_unit === 'gram' ? t.cost_kilo(kes(x.unit_cost_kes_milli)) : t.cost_each((x.unit_cost_kes_milli / 1000).toFixed(1))}` : ''}</p>
               <Ribbon batch={x} today={day} life={p.life_days || 1} className="mt-2" />
@@ -149,8 +153,8 @@ export function CountRows({ rows, v, setV, lang }: { rows: ReturnType<typeof cou
   return (
     <div className="grid gap-2">
       {rows.map(({ p }) => (
-        <label key={p.id} className="flex items-center gap-3">
-          <FruitArt k={artKey(p)} photo={p.photo} size={40} />
+        <label key={p.id} className="flex min-h-[56px] items-center gap-3">
+          <FruitArt k={artKey(p)} photo={p.photo} size={44} />
           <span className="min-w-0 flex-1 text-s16 font-semibold">{pick(lang, p)}{p.stock_unit === 'gram' && <span className="text-dim"> ({t.kilos})</span>}</span>
           <input className={cx(inputCls, 'num !w-24 text-right text-s20 font-bold')} inputMode="decimal" value={v[p.id] ?? ''} onChange={(e) => setV({ ...v, [p.id]: e.target.value.replace(/[^\d.]/g, '') })} aria-label={`${t.count}: ${pick(lang, p)}`} />
         </label>

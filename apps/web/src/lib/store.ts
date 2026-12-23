@@ -145,6 +145,9 @@ export async function boot(): Promise<void> {
         await makeDemo();
         await setMeta('demo_day', today);
       }
+    } else if (await getMeta('demo_day')) {
+      // This phone opened the sample book on this address before: none of it may enter the real one.
+      await (await import('./db')).wipe();
     }
     const data = await loadData();
     const ready = data.businesses.length > 0 && data.staff.some((s) => s.role === 'owner');

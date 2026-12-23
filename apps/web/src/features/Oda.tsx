@@ -47,7 +47,7 @@ function Board() {
           <H2><span className={d < day && tab === 'open' ? 'text-rot' : ''}>{dayName(t, lang, d, day)}{d < day && tab === 'open' ? ` · ${t.late}` : ''}</span></H2>
           <List>{rows.filter((o) => o.scheduled_for === d).map((o) => (
             <button key={o.id} onClick={() => setOpen(o.id)} className="flex min-h-[72px] w-full items-center gap-3 py-2 text-left">
-              <span className="narrow w-12 shrink-0 text-s20 font-bold">{windowTime(o.window)}</span>
+              <span className="narrow w-[58px] shrink-0 text-s20 font-bold">{windowTime(o.window)}</span>
               <span className="min-w-0 flex-1"><span className="block truncate text-s16 font-semibold">{name(o)}</span><span className="block truncate text-s14 text-dim">{o.code} · {o.items.map((i) => `${i.qty} × ${i.label}`).join(', ')}</span></span>
               <span className="shrink-0 text-right"><span className="narrow block text-s20 font-bold">{kes(o.total_kes)}</span><Pill tone={isUnpaid(o) && !isOpen(o) ? 'rot' : ST_TONE[o.status]}>{isUnpaid(o) && !isOpen(o) ? t.unpaid : t[`st_${o.status}`]}</Pill></span>
             </button>
@@ -93,9 +93,9 @@ function OrderSheet({ id, onClose }: { id: string | null; onClose: () => void })
       <p className="mt-3 text-s16">{o.pickup ? t.pickup_long : [o.landmark, o.address_text].filter(Boolean).join(', ') || t.no_place}</p>
       {o.note && <p className="mt-1 text-s14 text-dim">{o.note}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
-        {c?.phone && <a href={`tel:+${c.phone}`} className="press inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-line px-4 font-bold"><Phone size={18} />{t.call_short}</a>}
-        {c?.phone && <a href={waLink(c.phone, msg)} target="_blank" rel="noreferrer" onClick={() => act((d, a) => draftMessage(d, a, { to_phone: c.phone, body: msg, purpose: 'order_update', customer_id: c.id }))} className="press inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-line px-4 font-bold"><WhatsAppIcon className="h-5 w-5" />{t.tell}</a>}
-        {!o.pickup && <a href={mapLink(o)} target="_blank" rel="noreferrer" className="press inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-line px-4 font-bold"><MapPin size={18} />{t.map}</a>}
+        {c?.phone && <a href={`tel:+${c.phone}`} className="nm-btn nm-btn-touch nm-btn-outline"><Phone size={18} />{t.call_short}</a>}
+        {c?.phone && <a href={waLink(c.phone, msg)} target="_blank" rel="noreferrer" onClick={() => act((d, a) => draftMessage(d, a, { to_phone: c.phone, body: msg, purpose: 'order_update', customer_id: c.id }))} className="nm-btn nm-btn-touch nm-btn-outline"><WhatsAppIcon className="h-5 w-5" />{t.tell}</a>}
+        {!o.pickup && <a href={mapLink(o)} target="_blank" rel="noreferrer" className="nm-btn nm-btn-touch nm-btn-outline"><MapPin size={18} />{t.map}</a>}
       </div>
       {can('assign') || can('orders') ? !o.pickup && isOpen(o) && !!riders.length && <Field label={t.rider} group className="mt-4"><Chips label={t.rider} value={o.rider_id ?? 'none'} onChange={(v) => act((d, a) => assignRider(d, a, o.id, v === 'none' ? null : v), t.saved)} options={[{ value: 'none', label: t.nobody }, ...riders.map((r) => ({ value: r.id, label: r.name.split(' ')[0] ?? r.name }))]} /></Field> : null}
       {isOpen(o) && <button onClick={() => (sure ? act((d, a) => setOrderStatus(d, a, o.id, 'cancelled'), t.st_cancelled) && onClose() : setSure(true))} className="mt-4 min-h-[48px] text-s16 font-bold text-rot">{sure ? t.cancel_sure : t.cancel_order}</button>}
@@ -137,7 +137,7 @@ function NewOrder({ open, onClose }: { open: boolean; onClose: () => void }) {
         <Field label={t.what} group>
           <div className="divide-y divide-line border-y border-line">
             {list.map((i) => { const p = data.products.find((x) => x.id === i.product_id); const n = items[i.id] ?? 0; return (
-              <div key={i.id} className="flex min-h-[60px] items-center gap-2 py-1.5"><FruitArt k={artKey(p ?? { key: null, kind: 'other' }, i.kind)} photo={p?.photo} size={34} /><span className="min-w-0 flex-1"><span className="block text-s16 font-semibold leading-tight">{tileName(t, { item: i, product: p }, lang)}</span><span className="block text-s14 text-dim">{kes(i.price_kes)}</span></span>{n ? <Stepper label={i.label} value={n} max={500} onChange={(v) => setItems({ ...items, [i.id]: v })} /> : <button aria-label={t.add_one(i.label)} onClick={() => setItems({ ...items, [i.id]: 1 })} className="press grid h-12 w-12 place-items-center rounded-xl border border-line"><Plus size={20} /></button>}</div>
+              <div key={i.id} className="flex min-h-[60px] items-center gap-2 py-1.5"><FruitArt k={artKey(p ?? { key: null, kind: 'other' }, i.kind)} photo={p?.photo} size={34} /><span className="min-w-0 flex-1"><span className="block text-s16 font-semibold leading-tight">{tileName(t, { item: i, product: p }, lang)}</span><span className="block text-s14 text-dim">{kes(i.price_kes)}</span></span>{n ? <Stepper label={i.label} value={n} max={500} onChange={(v) => setItems({ ...items, [i.id]: v })} /> : <button aria-label={t.add_one(i.label)} onClick={() => setItems({ ...items, [i.id]: 1 })} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Plus size={20} /></button>}</div>
             ); })}
           </div>
         </Field>
@@ -173,13 +173,13 @@ function Rider() {
           const c = data.customers.find((x) => x.id === o.customer_id);
           const there = !isOpen(o);
           return (
-            <article key={o.id} className="rounded-2xl border border-line bg-surface p-4">
+            <article key={o.id} className="nm-card p-4">
               <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-s14 text-dim">{o.code} · {dayName(t, lang, o.scheduled_for, day)}, {windowTime(o.window)}</p><h2 className="wide break-words text-s20 font-extrabold">{c?.name}</h2><p className="break-words text-s16">{[o.landmark, o.address_text].filter(Boolean).join(', ') || t.no_place}</p></div><span className={cx('narrow shrink-0 text-s28 font-extrabold', isUnpaid(o) ? 'text-rot' : 'text-leaf')}>{kes(o.total_kes)}</span></div>
               <p className="mt-1 text-s14 text-dim">{o.items.map((i) => `${i.qty} × ${i.label}`).join(', ')}</p>
-              <div className="mt-3 grid grid-cols-2 gap-2">{c?.phone && <a href={`tel:+${c.phone}`} className="press flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-line font-bold"><Phone size={18} />{t.call_short}</a>}<a href={mapLink(o)} target="_blank" rel="noreferrer" className="press flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-line font-bold"><MapPin size={18} />{t.map}</a></div>
+              <div className="mt-3 grid grid-cols-2 gap-2">{c?.phone && <a href={`tel:+${c.phone}`} className="nm-btn nm-btn-touch nm-btn-outline"><Phone size={18} />{t.call_short}</a>}<a href={mapLink(o)} target="_blank" rel="noreferrer" className="nm-btn nm-btn-touch nm-btn-outline"><MapPin size={18} />{t.map}</a></div>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <button disabled={there} onClick={() => act((d, a) => setOrderStatus(d, a, o.id, 'delivered'), t.st_delivered)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-2xl bg-orange text-s20 font-extrabold text-black disabled:opacity-40"><Check size={26} strokeWidth={3} />{t.arrived}</button>
-                <button disabled={!isUnpaid(o)} onClick={() => setPaying(paying === o.id ? null : o.id)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-2xl bg-[#3FB950] text-s20 font-extrabold text-black disabled:opacity-40"><Banknote size={26} />{isUnpaid(o) ? t.they_paid : t.paid}</button>
+                <button disabled={there} onClick={() => act((d, a) => setOrderStatus(d, a, o.id, 'delivered'), t.st_delivered)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-panel bg-orange text-s20 shadow-2 font-extrabold text-black disabled:opacity-40"><Check size={26} strokeWidth={3} />{t.arrived}</button>
+                <button disabled={!isUnpaid(o)} onClick={() => setPaying(paying === o.id ? null : o.id)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-panel bg-[var(--success)] shadow-2 text-s20 font-extrabold text-black disabled:opacity-40"><Banknote size={26} />{isUnpaid(o) ? t.they_paid : t.paid}</button>
               </div>
               {paying === o.id && isUnpaid(o) && <div className="mt-2 grid grid-cols-2 gap-2">{(['cash', 'mpesa'] as PayMethod[]).map((m) => <Btn key={m} big tone="plain" onClick={() => { if (act((d, a) => payOrder(d, a, o.id, m), t.payment_ok)) setPaying(null); }}>{m === 'mpesa' && <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span>}{m === 'cash' ? t.cash : t.mpesa}</Btn>)}</div>}
             </article>

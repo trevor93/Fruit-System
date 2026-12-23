@@ -62,7 +62,7 @@ export function Nunua() {
           const n = unitsOf(l, p);
           const each = owner && n && numOf(l.cost) ? (landed[i] as number) / n : null;
           return (
-            <section key={l.key} className="rounded-2xl border border-line bg-surface p-3" aria-label={pick(lang, p)}>
+            <section key={l.key} className="nm-card p-4" aria-label={pick(lang, p)}>
               <div className="flex items-center gap-3"><FruitArt k={artKey(p)} photo={p.photo} size={44} /><h2 className="wide min-w-0 flex-1 text-s20 font-bold">{pick(lang, p)}</h2><button aria-label={t.remove(pick(lang, p))} onClick={() => setLines(lines.filter((x) => x.key !== l.key))} className="press grid h-12 w-12 place-items-center text-dim"><X size={20} /></button></div>
               <div className="mt-3 grid gap-3">
                 <div className="flex items-center gap-3">
@@ -86,7 +86,7 @@ export function Nunua() {
           {lines.length > 0 && <H2>{t.add_more}</H2>}
           <div className="grid grid-cols-3 gap-2">
             {fruit.map((p) => { const w = plan.lines.find((x) => x.product_id === p.id); return (
-              <button key={p.id} onClick={() => addLine(p)} className="press flex min-h-[96px] flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-surface px-1 py-2 text-center"><FruitArt k={artKey(p)} photo={p.photo} size={38} /><span className="text-s14 font-bold leading-tight">{pick(lang, p)}</span>{w && !lines.length && <span className="text-[13px] leading-tight text-accent">{t.buy_n(packText(w.packs, w.pack, lang))}</span>}</button>
+              <button key={p.id} onClick={() => addLine(p)} className="press flex min-h-[96px] flex-col items-center justify-center gap-1 nm-card !rounded-panel px-1 py-2 text-center"><FruitArt k={artKey(p)} photo={p.photo} size={38} /><span className="text-s14 font-bold leading-tight">{pick(lang, p)}</span>{w && !lines.length && <span className="text-[13px] leading-tight text-accent">{t.buy_n(packText(w.packs, w.pack, lang))}</span>}</button>
             ); })}
           </div>
         </>

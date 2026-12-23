@@ -18,10 +18,10 @@ export function DayBars({ rows, label }: { rows: Array<{ key: string; name: stri
   return (
     <figure data-noswipe>
       <figcaption className="mb-2 flex items-baseline justify-between gap-3"><span className="text-s14 text-dim">{label}</span>{r && <span className="text-right text-s14"><b className="narrow text-s20">{kes(r.value)}</b> <span className="text-dim">{r.name}{r.note ? `, ${r.note}` : ''}</span></span>}</figcaption>
-      <div className="relative h-40 border-b border-line">
-        {[1, 0.5].map((f) => <div key={f} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${f * 100}%` }}><span className="num absolute right-0 top-0.5 bg-ground pl-1 text-[12px] leading-none text-dim">{compact(top * f)}</span></div>)}
+      <div className="relative h-44 border-b border-rule">
+        {[1, 0.5].map((f) => <div key={f} className="absolute inset-x-0 border-t border-line" style={{ bottom: `${f * 100}%` }}><span className="num absolute right-0 top-1 pl-1 text-[12px] leading-none text-dim">{compact(top * f)}</span></div>)}
         <div className="absolute inset-0 flex items-end gap-[2px] pr-9" onPointerLeave={() => setOn(null)}>
-          {rows.map((x, i) => <button key={x.key} aria-label={`${x.name}: ${kes(x.value)}`} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} className="flex h-full min-w-0 flex-1 items-end justify-center"><span className={cx('block w-full max-w-[24px] rounded-t', i === at ? 'bg-orange' : 'bg-orange opacity-60')} style={{ height: `${(x.value / top) * 100}%`, minHeight: x.value ? 2 : 0 }} /></button>)}
+          {rows.map((x, i) => <button key={x.key} aria-label={`${x.name}: ${kes(x.value)}`} onPointerEnter={() => setOn(i)} onFocus={() => setOn(i)} onClick={() => setOn(i)} className="flex h-full min-w-0 flex-1 items-end justify-center"><span className={cx('grow block w-full max-w-[24px] rounded-t-[5px] transition-colors duration-200', i === at ? 'bg-ink' : 'bg-[var(--chart-1)]')} style={{ height: `${(x.value / top) * 100}%`, minHeight: x.value ? 2 : 0, animationDelay: `${Math.min(i * 18, 360)}ms` }} /></button>)}
         </div>
       </div>
       <div className="mt-1 flex gap-[2px] pr-9" aria-hidden>{rows.map((x, i) => <span key={x.key} className="min-w-0 flex-1 overflow-visible whitespace-nowrap text-center text-[12px] text-dim">{i % every === 0 ? x.name.split(' ')[0] : ''}</span>)}</div>
@@ -36,7 +36,7 @@ export function NameBars({ rows }: { rows: Array<{ key: string; name: string; va
       {rows.map((r) => (
         <div key={r.key}>
           <div className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate text-s16 font-semibold">{r.name}</span><span className="narrow shrink-0 text-s16 font-bold">{r.show}</span></div>
-          <div className="mt-1 h-2"><span className={cx('block h-2 rounded-r', r.value < 0 ? 'bg-rot' : 'bg-orange')} style={{ width: `${Math.max(1, (Math.abs(r.value) / max) * 100)}%` }} /></div>
+          <div className="mt-1.5 h-2.5 rounded-full bg-sunk"><span className={cx('block h-2.5 rounded-full', r.value < 0 ? 'bg-rot' : 'bg-[var(--chart-1)]')} style={{ width: `${Math.max(1, (Math.abs(r.value) / max) * 100)}%` }} /></div>
           {r.sub && <p className="mt-0.5 text-s14 text-dim">{r.sub}</p>}
         </div>
       ))}
@@ -56,7 +56,7 @@ export function HourStrip({ hours, label }: { hours: number[]; label: string }) 
   return (
     <figure data-noswipe>
       <figcaption className="mb-2 flex items-baseline justify-between gap-3"><span className="text-s14 text-dim">{label}</span><span className="text-s14"><b className="narrow text-s20">{kes(hours[at] ?? 0)}</b> <span className="text-dim">{t.hour_from(`${String(at).padStart(2, '0')}:00`)}</span></span></figcaption>
-      <div className="flex gap-[2px]" onPointerLeave={() => setOn(null)}>{list.map((v, i) => <button key={i} aria-label={`${first + i}:00, ${kes(v)}`} onPointerEnter={() => setOn(first + i)} onClick={() => setOn(first + i)} onFocus={() => setOn(first + i)} className="h-12 min-w-0 flex-1 rounded-sm" style={{ background: v ? `color-mix(in srgb, var(--orange) ${Math.round(18 + 82 * (v / max))}%, var(--surface))` : 'var(--surface)' }} />)}</div>
+      <div className="flex gap-[2px]" onPointerLeave={() => setOn(null)}>{list.map((v, i) => <button key={i} aria-label={`${first + i}:00, ${kes(v)}`} onPointerEnter={() => setOn(first + i)} onClick={() => setOn(first + i)} onFocus={() => setOn(first + i)} className="h-12 min-w-0 flex-1 rounded-md" style={{ background: v ? `color-mix(in srgb, var(--orange) ${Math.round(18 + 82 * (v / max))}%, var(--surface-3))` : 'var(--surface-3)' }} />)}</div>
       <div className="mt-1 flex justify-between text-[12px] text-dim" aria-hidden><span>{first}:00</span><span>{last + 1}:00</span></div>
     </figure>
   );

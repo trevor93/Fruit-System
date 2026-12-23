@@ -1,21 +1,21 @@
 // Today (section 8 item 1): the money on the counter, what must sell today, the most urgent alert, orders due now and
 // tomorrow's buying plan.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ChevronRight, Circle, CircleCheck, Info, Lock as LockIcon, ShoppingBasket, Store, Trash2 } from 'lucide-react';
-import { addDays, alerts, buyingPlan, dayMoney, hourOf, isOpen, kes, num, packs, sellToday, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, Circle, CircleCheck, Info, Lock as LockIcon, ShoppingBasket, Store, Trash2 } from 'lucide-react';
+import { addDays, alerts, businessDay, buyingPlan, dayMoney, hourOf, isOpen, kes, liveSales, num, packs, sellToday, soldBy, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser, type Screen } from '@/lib/store';
 import { pick, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
 import { MarkdownSheet } from '@/components/BatchSheets';
 import { MpesaIcon } from '@/components/ServiceIcons';
-import { Btn, H2, List, Page, Row, cx } from '@/components/ui';
+import { Btn, H2, Lamp, List, Page, Pill, Row, cx } from '@/components/ui';
 
 export function AlertRow({ a }: { a: Alert }) {
   const go = useApp((s) => s.go);
   const I = a.severity === 'info' ? Info : AlertTriangle;
   return (
-    <button onClick={() => go(a.go as Screen)} className="flex min-h-[60px] w-full items-center gap-3 py-2 text-left">
-      <I size={22} className={cx('shrink-0', a.severity === 'alarm' ? 'text-rot' : a.severity === 'warn' ? 'text-ripe' : 'text-dim')} />
+    <button onClick={() => go(a.go as Screen)} className="flex min-h-[64px] w-full items-center gap-3 py-2.5 text-left">
+      <span className={cx('nm-disc h-10 w-10', a.severity === 'alarm' ? 'nm-tone-danger' : a.severity === 'warn' ? 'nm-tone-warning' : 'nm-tone-neutral')}><I size={19} /></span>
       <span className="min-w-0 flex-1"><span className="block break-words text-s16 font-bold leading-snug">{a.title}</span>{a.body && <span className="block break-words text-s14 text-dim">{a.body}</span>}</span>
       <ChevronRight size={18} className="shrink-0 text-dim" />
     </button>
@@ -42,7 +42,7 @@ export function Leo() {
   const [mark, setMark] = useState<SellToday | null>(null);
   const m = useMemo(() => dayMoney(data, day, can('see_profit') ? null : user?.id ?? null), [data, day, user?.id]);
   const total = m.cash + m.mpesa + m.credit;
-  const sell = useMemo(() => sellToday(data, day).slice(0, 4), [data, day]);
+  const sell = useMemo(() => sellToday(data, day).slice(0, 8), [data, day]);
   const evening = hourOf(now) >= 16 || hourOf(now) < 9;
   const planDay = hourOf(now) >= 12 ? addDays(day, 1) : day;
   const plan = useMemo(() => (can('buy') && evening ? buyingPlan(data, planDay) : null), [data, planDay, evening]);
@@ -56,20 +56,38 @@ export function Leo() {
   ].filter((x) => x.need);
   const setup = can('settings') && steps.some((x) => !x.done) && data.sales.length < 30;
 
-  return (
-    <Page title={t.tab_leo} sub={new Date(`${day}T12:00:00+03:00`).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { weekday: 'long', day: 'numeric', month: 'long' })}>
-      <section aria-label={t.sold_today}>
-        <div className="narrow text-s64 font-extrabold" data-testid="today-total"><span className="mr-1 align-top text-s28 text-dim">KSh</span>{num(total)}</div>
-        {total > 0 && <div className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded" aria-hidden>{parts.filter((p) => p.v > 0).map((p) => <i key={p.k} style={{ width: `${(p.v / total) * 100}%`, background: p.c }} />)}</div>}
-        <dl className="mt-3 grid grid-cols-3 gap-2">
-          {parts.map((p) => <div key={p.k}><dt className="flex items-center gap-1.5 text-s14 text-dim">{p.icon ?? <i className="h-2.5 w-2.5 rounded-sm" style={{ background: p.c }} />}{p.k}</dt><dd className="narrow text-s20 font-bold">{num(p.v)}</dd></div>)}
-        </dl>
-        {total === 0 && <p className="mt-1 text-s16 text-dim">{t.no_sales_yet}</p>}
-      </section>
+  const mine = can('see_profit') ? null : user?.id ?? null;
+  const minute = Math.floor(now / 60_000);
+  const before = useMemo(() => soldBy(data, minute * 60_000 - 7 * 86_400_000, mine), [data.sales, minute, mine]);
+  // The day so far, hour by hour, from the first hour of trade to this one.
+  const hours = useMemo(() => {
+    const h = Array.from({ length: 24 }, () => 0);
+    const start = data.businesses[0]?.business_day_start;
+    for (const s of liveSales(data.sales.slice(-400))) if (businessDay(s.created_at, start) === day && (!mine || s.staff_id === mine)) h[hourOf(s.created_at)]! += s.amount_kes;
+    const first = h.findIndex((x) => x > 0);
+    return first < 0 ? [] : h.slice(first, Math.max(first + 6, hourOf(now) + 1)).map((v, i) => ({ h: first + i, v }));
+  }, [data.sales, day, mine, hourOf(now)]);
+  const top = Math.max(1, ...hours.map((x) => x.v));
+  const lastWeek = new Date(`${addDays(day, -7)}T12:00:00+03:00`).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { weekday: lang === 'sw' ? 'long' : 'short', timeZone: 'Africa/Nairobi' });
+  const hour = hourOf(now);
+  const hello = hour < 12 ? t.good_morning : hour < 17 ? t.good_afternoon : t.good_evening;
 
-      <div className="mt-5 grid grid-cols-4 gap-2">
-        {([['uza', t.qa_sell, ShoppingBasket, can('sell')], ['nunua', t.nunua, Store, can('buy')], ['upotevu', t.qa_spoiled, Trash2, can('spoil')], ['funga', t.close_short, LockIcon, can('close_own')]] as const).filter((x) => x[3]).map(([s, label, I], i) => (
-          <button key={s} onClick={() => go(s)} className={cx('press flex min-h-[72px] flex-col items-center justify-center gap-1 rounded-2xl text-s14 font-bold', i === 0 ? 'bg-orange text-black' : 'border border-line bg-surface')}><I size={22} className={i === 0 ? '' : 'text-accent'} /><span className="max-w-full truncate px-1">{label}</span></button>
+  return (
+    <Page title={`${hello}, ${user?.name.split(' ')[0] ?? ''}`} sub={new Date(`${day}T12:00:00+03:00`).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { weekday: 'long', day: 'numeric', month: 'long' })}>
+      <Lamp label={t.sold_today} value={total} testId="today-total" right={hours.length > 0 && (
+        <div className="flex h-14 shrink-0 items-end gap-[3px] pb-1" aria-hidden>{hours.map((x, i) => <i key={x.h} className={cx('grow block w-[5px] rounded-full bg-orange', x.h !== hour && 'opacity-50')} style={{ height: `${Math.max(8, (x.v / top) * 100)}%`, animationDelay: `${i * 25}ms` }} />)}</div>)}>
+        {total === 0 ? <p className="mt-2 text-s16 text-dim">{t.no_sales_yet}</p> : before > 0 && (
+          <p className="mt-2 flex items-start gap-1.5 text-s14 font-medium [&>svg]:mt-0.5 [&>svg]:shrink-0">{total === before ? null : total > before ? <ArrowUp size={16} strokeWidth={2.6} className="text-leaf" /> : <ArrowDown size={16} strokeWidth={2.6} className="text-ripe" />}{total === before ? t.same_as_last(lastWeek) : total > before ? t.more_than_last(kes(total - before), lastWeek) : t.less_than_last(kes(before - total), lastWeek)}</p>
+        )}
+        {total > 0 && <div className="mt-4 flex h-2.5 gap-[3px]" aria-hidden>{parts.filter((p) => p.v > 0).map((p) => <i key={p.k} className="min-w-[6px] rounded-full" style={{ width: `${(p.v / total) * 100}%`, background: p.c }} />)}</div>}
+        <dl className="mt-3 grid grid-cols-3 gap-2">
+          {parts.map((p) => <div key={p.k}><dt className="flex items-center gap-1.5 text-s14 text-dim">{p.icon ?? <i className="h-2.5 w-2.5 rounded-full" style={{ background: p.c }} />}{p.k}</dt><dd className="narrow text-s20 font-extrabold">{num(p.v)}</dd></div>)}
+        </dl>
+      </Lamp>
+
+      <div className="mt-4 grid grid-cols-4 gap-2">
+        {([['uza', t.qa_sell, ShoppingBasket, can('sell')], ['nunua', t.nunua, Store, can('buy')], ['upotevu', t.upotevu, Trash2, can('spoil')], ['funga', t.close_short, LockIcon, can('close_own')]] as const).filter((x) => x[3]).map(([s, label, I], i) => (
+          <button key={s} onClick={() => go(s)} className={cx('press flex min-h-[80px] flex-col items-center justify-center gap-1.5 rounded-panel text-[15px] font-bold', i === 0 ? 'bg-orange text-black shadow-2' : 'nm-card !rounded-panel')}><I size={24} className={i === 0 ? '' : 'text-accent'} /><span className="max-w-full truncate px-1">{label}</span></button>
         ))}
       </div>
 
@@ -90,26 +108,29 @@ export function Leo() {
       {!!sell.length && (
         <>
           <H2>{t.sell_today}</H2>
-          <List>
+          <div className="no-bar -mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
             {sell.map((s) => {
               const p = data.products.find((x) => x.id === s.batch.product_id)!;
               const md = s.batch.markdown_unit_kes_milli;
               return (
-                <div key={s.batch.id} className="flex items-center gap-3 py-2">
-                  <FruitArt k={artKey(p)} photo={p.photo} size={42} />
-                  <span className="min-w-0 flex-1"><span className="block text-s16 font-bold">{pick(lang, p)} · {units(s.units, p.stock_unit)}</span><span className={cx('block text-s14', s.days <= 0 ? 'text-rot' : 'text-ripe')}>{s.days < 0 ? t.past_day : s.days === 0 ? t.last_day : t.days_left(s.days)}{md ? ` · ${t.marked_down}` : ''}</span></span>
-                  {can('markdown') ? <Btn tone={md ? 'plain' : 'primary'} onClick={() => setMark(s)} className="shrink-0">{md ? t.change : t.mark_down}</Btn> : <Btn tone="plain" onClick={() => go('uza')}>{t.qa_sell}</Btn>}
-                </div>
+                <article key={s.batch.id} className="nm-card flex w-[164px] shrink-0 snap-start scroll-ml-4 flex-col overflow-hidden !rounded-panel">
+                  <div className="plate relative grid h-[104px] place-items-center"><FruitArt k={artKey(p)} photo={p.photo} size={72} /><Pill tone={s.days <= 0 ? 'rot' : 'ripe'} className="absolute left-2 top-2">{s.days < 0 ? t.past_day : s.days === 0 ? t.last_day : t.days_left(s.days)}</Pill></div>
+                  <div className="flex flex-1 flex-col px-3 pb-3">
+                    <h3 className="truncate text-s16 font-bold">{pick(lang, p)}</h3>
+                    <p className="text-s14 text-dim">{t.left_n(units(s.units, p.stock_unit))}{md ? ` · ${t.marked_down}` : ''}</p>
+                    {can('markdown') ? <Btn tone={md ? 'plain' : 'primary'} onClick={() => setMark(s)} className="mt-3 w-full !px-2">{md ? t.change : t.mark_down}</Btn> : <Btn tone="plain" onClick={() => go('uza')} className="mt-3 w-full">{t.qa_sell}</Btn>}
+                  </div>
+                </article>
               );
             })}
-          </List>
+          </div>
         </>
       )}
 
       {!!orders.length && (
         <>
           <H2 right={<button onClick={() => go('oda')} className="min-h-[44px] text-s14 font-bold text-accent">{t.see_all}</button>}>{t.orders_today}</H2>
-          <List>{orders.slice(0, 3).map((o) => <Row key={o.id} title={data.customers.find((c) => c.id === o.customer_id)?.name ?? o.code} sub={`${o.code} · ${windowTime(o.window)} · ${t[`st_${o.status}`]}`} value={kes(o.total_kes)} onClick={() => go('oda', o.id)} />)}</List>
+          <List>{orders.slice(0, 3).map((o) => <Row key={o.id} title={data.customers.find((c) => c.id === o.customer_id)?.name ?? o.code} sub={`${windowTime(o.window)} · ${o.code} · ${t[`st_${o.status}`]}`} value={kes(o.total_kes)} onClick={() => go('oda', o.id)} />)}</List>
         </>
       )}
 

@@ -6,5 +6,5 @@ import { useT } from '@/i18n';
 export function InstallApp() {
   const t = useT();
   if (!ANDROID_BROWSER) return null;
-  return <a href="/downloads/FruitSystem.apk" className="press mt-4 flex min-h-[56px] items-center justify-center gap-2 rounded-xl border border-line px-4 text-s16 font-bold"><Download size={20} className="text-accent" />{t.install_app}</a>;
+  return <a href="/downloads/FruitSystem.apk" className="nm-btn nm-btn-hero nm-btn-outline mt-4 w-full"><Download size={20} className="text-accent" />{t.install_app}</a>;
 }

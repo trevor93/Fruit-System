@@ -1,4 +1,4 @@
-// Appendix A: the fictional "Matunda Demo", 45 days made with the engine itself. Only a build with VITE_DEMO=1 and the
+// Appendix A: the FruitPhil with invented people, sales and prices, 45 days made with the engine itself. Only a build with VITE_DEMO=1 and the
 // tests use it (DECISIONS D13); the client's site is built without it.
 import { CATALOGUE, DEFAULT_SETTINGS } from './catalogue';
 import * as E from './engine';
@@ -39,7 +39,7 @@ export function makeDemo(now = new Date(), days = 45): FruitData {
   let d = emptyData();
   const own = (when: string): Actor => ({ id: null, role: 'owner', kind: 'system', now: when });
   d = E.add(d, 'businesses', {
-    id: crypto.randomUUID(), slug: 'matunda-demo', brand_key: 'tamu-tamu', name: 'Matunda Demo', owner_name: 'Neema Demo', phone: '0700000001', location_text: 'Demo Market, Stall 12', market_name: 'Demo Market', stall_no: '12', lat: -1.2921, lng: 36.8219,
+    id: crypto.randomUUID(), slug: 'fruitphil', brand_key: 'fruitphil', name: 'FruitPhil', owner_name: 'Neema Demo', phone: '0700000001', location_text: 'Demo Market, Stall 12', market_name: 'Demo Market', stall_no: '12', lat: -1.2921, lng: 36.8219,
     mpesa_mode: 'till', till_number: '000000', store_number: '', paybill: '', pochi_phone: '', opening_hours: { open: '06:00', close: '20:00' }, business_day_start: '04:30', settings: { ...DEFAULT_SETTINGS, zone_fees: { 'Near the market': 50, 'Up to 3 km': 100, 'Up to 8 km': 200 }, supplier_limit_kes: 6000 },
     plan: 'biashara', plan_rhythm: 'monthly', plan_state: 'active', created_at: t0,
   });
@@ -81,7 +81,8 @@ export function makeDemo(now = new Date(), days = 45): FruitData {
 
   const wdFactor = [0.55, 0.9, 0.95, 1, 1.05, 1.3, 1.25];
   const factor = (day: string) => (wdFactor[weekday(day)] as number) * ([28, 29, 30, 31, 1, 2].includes(Number(day.slice(8))) ? 1.25 : 1);
-  const endHour = Number(new Date(now.getTime() + 3 * 3600_000).toISOString().slice(11, 13));
+  // Between midnight and the new day's start, yesterday's trade is complete.
+  const endHour = new Date(now.getTime() + 3 * 3600_000).toISOString().slice(0, 10) !== today ? 24 : Number(new Date(now.getTime() + 3 * 3600_000).toISOString().slice(11, 13));
   for (let k = 0; k <= days; k++) {
     const day = addDays(first, k);
     const isToday = day === today;

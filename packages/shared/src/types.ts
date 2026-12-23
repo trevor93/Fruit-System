@@ -4,7 +4,7 @@ export type ID = string;
 export type Lang = 'en' | 'sw';
 export type Role = 'owner' | 'seller' | 'delivery';
 export type PayMethod = 'cash' | 'mpesa' | 'credit';
-export type BrandKey = 'fungu' | 'matunda-bora' | 'tamu-tamu' | 'shambani' | 'custom';
+export type BrandKey = 'fungu' | 'matunda-bora' | 'tamu-tamu' | 'shambani' | 'fruitphil' | 'custom';
 export type Plan = 'msingi' | 'biashara' | 'sauti';
 export type PlanState = 'active' | 'reminded' | 'assistant_paused' | 'read_only' | 'ended';
 

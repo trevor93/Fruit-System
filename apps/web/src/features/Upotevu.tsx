@@ -44,7 +44,7 @@ export function Upotevu() {
     <Page title={t.upotevu} back sub={t.spoil_hint}>
       {!stock.length ? <Empty text={t.none_in_stock} /> : (
         <div className="grid grid-cols-3 gap-2">
-          {stock.map(({ x, n }) => <button key={x.id} onClick={() => setId(x.id)} className="press flex min-h-[104px] flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-surface px-1 py-2 text-center"><FruitArt k={artKey(x)} photo={x.photo} size={40} /><span className="text-s14 font-bold leading-tight">{pick(lang, x)}</span><span className="num text-s14 text-dim">{units(n, x.stock_unit)}</span></button>)}
+          {stock.map(({ x, n }) => <button key={x.id} onClick={() => setId(x.id)} className="press flex min-h-[104px] flex-col items-center justify-center gap-1 nm-card !rounded-panel px-1 py-2 text-center"><FruitArt k={artKey(x)} photo={x.photo} size={40} /><span className="text-s14 font-bold leading-tight">{pick(lang, x)}</span><span className="num text-s14 text-dim">{units(n, x.stock_unit)}</span></button>)}
         </div>
       )}
       <H2 right={costs && week.spoiled_kes > 0 ? <span className="narrow text-s20 font-bold text-rot">{kes(week.spoiled_kes)}</span> : undefined}>{t.this_week}</H2>

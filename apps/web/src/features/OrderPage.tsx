@@ -1,19 +1,22 @@
 // The public page /o/<slug>, opened from the QR: prices, choose, day and place, send. No account and no PIN. On the
 // live site it talks to /api/shop and /api/orders; before that it works on this phone's own book.
-import { useEffect, useState } from 'react';
-import { MapPin, Minus, Plus } from 'lucide-react';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { Clock, MapPin, Minus, Plus } from 'lucide-react';
 import { addDays, businessDay, kes, orderView, placeOrder, shopInfo, sum, waLink, WriteError, type OrderView, type Shop } from '@fruit/shared';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { FruitArt, artKey } from '@/brand/fruits';
-import { Wordmark } from '@/brand/Logo';
+import { BigLogo, Wordmark } from '@/brand/Logo';
 import { WhatsAppIcon } from '@/components/ServiceIcons';
 import { Btn, Card, Chips, Empty, Field, H2, Pill, Segmented, cx, inputCls } from '@/components/ui';
 import { LangButton } from './Lock';
 import { kindLabel } from './Onboarding';
 
+const RouteTrack = lazy(async () => ({ default: (await import('@/naim/show.js')).RouteTrack }));
 const KEY = 'fruit:my-order';
+/** How far along the road each step is drawn. */
+const ROAD: Partial<Record<OrderView['status'], number>> = { new: 0.06, packed: 0.24, on_the_way: 0.62, delivered: 1, collected: 1 };
 export function OrderPage() {
   const t = useT();
   const lang = useApp((s) => s.lang);
@@ -78,26 +81,52 @@ export function OrderPage() {
   };
   const locate = () => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, pin: `${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}` })), () => setError(t.no_location), { timeout: 12_000 });
   return (
-    <div className="mx-auto w-full max-w-[520px] px-4 pb-32 pt-safe">
-      <header className="flex items-center justify-between gap-3 pt-4"><Wordmark name={shop.name} brand={shop.brand_key} size={28} /><LangButton /></header>
-      <p className="mt-1 text-s16 text-dim">{[shop.place, `${shop.hours.open}–${shop.hours.close}`].filter(Boolean).join(' · ')}</p>
+    <div className="deep min-h-[100dvh] bg-ground">
+    <div className="lamp-top">
+      <div className="mx-auto w-full max-w-[520px] px-4 pt-safe">
+        <header className="relative z-10 flex min-h-[72px] items-center justify-between gap-3 pt-2">{done ? <Wordmark name={shop.name} brand={shop.brand_key} size={26} /> : <span />}<LangButton /></header>
+        {!done && (
+          <div className="-mt-8 grid justify-items-center text-center">
+            <BigLogo name={shop.name} brand={shop.brand_key} className="arrive w-[min(70vw,280px)]" />
+            <h1 className="arrive wide -mt-2 max-w-[16ch] text-[34px] font-extrabold leading-[1.05]">{t.order_hello}</h1>
+          </div>
+        )}
+        <p className={cx('flex flex-wrap gap-x-4 gap-y-1 py-3 text-s16 text-dim', !done && 'justify-center')}>{shop.place && <span className="flex items-center gap-1.5"><MapPin size={16} />{shop.place}</span>}<span className="num flex items-center gap-1.5"><Clock size={16} />{shop.hours.open}–{shop.hours.close}</span></p>
+      </div>
+    </div>
+    <div className="mx-auto w-full max-w-[520px] px-4 pb-36">
       {done ? (
-        <Card className="mt-5">
-          <p className="text-s16 text-dim">{t.order_got}</p>
-          <p className="narrow text-s64 font-extrabold" data-testid="order-code">{done.code}</p>
-          <div className="mt-1 flex items-center gap-2"><Pill tone={done.status === 'cancelled' ? 'rot' : done.status === 'new' ? 'orange' : 'leaf'}>{t[`st_${done.status}`]}</Pill><span className="text-s16 font-bold">{kes(done.total_kes)}</span></div>
-          <p className="mt-3 text-s16">{done.items.map((i) => `${i.qty} × ${i.label}`).join(', ')}</p>
-          <p className="mt-3 text-s16 text-dim">{t.order_pay_how}</p>
-          <div className="mt-4 grid gap-2">{shop.phone && <a href={waLink(shop.phone, `${done.code}`)} className="press flex min-h-[56px] items-center justify-center gap-2 rounded-2xl border border-line font-bold"><WhatsAppIcon className="h-6 w-6" />{t.write_stall}</a>}<Btn tone="quiet" onClick={() => { setDone(null); setN({}); }}>{t.order_again}</Btn></div>
-        </Card>
+        <div className="arrive mt-2 grid gap-4">
+          <div>
+            <p className="text-s16 text-dim">{t.order_got}</p>
+            <p className="wide num text-[56px] font-extrabold leading-none tracking-[-0.04em]" data-testid="order-code">{done.code}</p>
+          </div>
+          {done.status === 'cancelled' ? <Pill tone="rot" className="justify-self-start">{t.st_cancelled}</Pill>
+            : <Suspense fallback={<div className="h-64 rounded-stage bg-surface" />}><RouteTrack progress={ROAD[done.status] ?? 0} from={t.order_from} to={t.order_to} state={done.status === 'on_the_way' ? t.order_on_way : done.status === 'new' ? t.order_received : t[`st_${done.status}`]} /></Suspense>}
+          <Card>
+            <ul className="grid gap-2">{done.items.map((i) => <li key={i.label} className="flex justify-between gap-3 text-s16"><span>{i.label}</span><span className="num text-dim">× {i.qty}</span></li>)}</ul>
+            <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3"><span className="text-s16 text-dim">{t.total}</span><span className="narrow text-s28 font-extrabold">{kes(done.total_kes)}</span></div>
+            <p className="mt-2 text-s14 text-dim">{t.order_pay_how}</p>
+          </Card>
+          <div className="grid gap-2">{shop.phone && <a href={waLink(shop.phone, `${done.code}`)} className="nm-btn nm-btn-hero nm-btn-outline text-s16"><WhatsAppIcon className="h-6 w-6" />{t.write_stall}</a>}<Btn tone="quiet" onClick={() => { setDone(null); setN({}); }}>{t.order_again}</Btn></div>
+        </div>
       ) : (
         <>
-          <H2>{t.what}</H2>
-          <div className="divide-y divide-line border-y border-line">
+          <H2 className="!mt-4">{t.order_pick}</H2>
+          <div className="grid grid-cols-2 gap-2.5">
             {shop.items.map((i) => { const q = n[i.id] ?? 0; const name = lang === 'sw' ? i.name_sw : i.name_en; const set = (v: number) => setN({ ...n, [i.id]: Math.max(0, Math.min(200, v)) }); return (
-              <div key={i.id} className="flex min-h-[72px] items-center gap-3 py-2"><FruitArt k={artKey({ key: i.key, kind: 'fruit' }, i.kind)} size={44} /><span className="min-w-0 flex-1"><span className="block text-s16 font-bold leading-tight">{name}</span><span className="block text-s14 text-dim">{kindLabel(t, i.kind, i.qty)}</span><span className="narrow block text-s20 font-bold">{kes(i.price_kes)}</span></span>
-                {q > 0 && <><button aria-label={t.less(name)} onClick={() => set(q - 1)} className="press grid h-12 w-12 place-items-center rounded-xl border border-line"><Minus size={20} /></button><span className="narrow w-8 text-center text-s20 font-extrabold">{q}</span></>}
-                <button aria-label={t.add_one(name)} onClick={() => set(q + 1)} className={cx('press grid h-12 w-12 place-items-center rounded-xl', q ? 'bg-orange text-black' : 'border border-line')}><Plus size={20} /></button></div>
+              <article key={i.id} className={cx('nm-card flex flex-col overflow-hidden !rounded-panel transition-colors duration-200', q > 0 && '!border-orange')}>
+                <div className="plate grid h-[112px] place-items-center"><FruitArt k={artKey({ key: i.key, kind: 'fruit' }, i.kind)} size={82} className={cx('transition-transform duration-200', q > 0 && 'scale-110')} /></div>
+                <div className="flex flex-1 flex-col px-3 pb-3">
+                  <h3 className="truncate text-s16 font-bold leading-5">{name}</h3><p className="truncate text-s14 text-dim">{kindLabel(t, i.kind, i.qty)}</p>
+                  <p className="narrow mt-1 text-s20 font-extrabold">{kes(i.price_kes)}</p>
+                  {q > 0 ? (
+                    <div className="mt-2.5 grid grid-cols-[48px_1fr_48px] items-center rounded-full bg-orange text-black" role="group" aria-label={name}>
+                      <button aria-label={t.less(name)} onClick={() => set(q - 1)} className="press grid h-12 place-items-center"><Minus size={20} strokeWidth={2.6} /></button><span className="num text-center text-s20 font-extrabold" aria-live="polite">{q}</span><button aria-label={t.add_one(name)} onClick={() => set(q + 1)} className="press grid h-12 place-items-center"><Plus size={20} strokeWidth={2.6} /></button>
+                    </div>
+                  ) : <Btn tone="plain" className="mt-2.5 w-full" ariaLabel={t.add_one(name)} onClick={() => set(1)}><Plus size={18} className="text-accent" />{t.add}</Btn>}
+                </div>
+              </article>
             ); })}
           </div>
           {!!items.length && (
@@ -112,9 +141,10 @@ export function OrderPage() {
             </div>
           )}
           <p className="mt-6 text-s14 text-dim">{t.order_privacy}</p>
-          {!!items.length && <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-ground px-4 pb-safe pt-3"><div className="mx-auto max-w-[488px] pb-3"><Btn big className="w-full" disabled={busy || f.name.trim().length < 2 || f.phone.trim().length < 9 || (!pickup && !f.landmark.trim() && !f.pin)} onClick={() => void send()}>{busy ? t.wait : `${t.send_order} · ${kes(total)}`}</Btn></div></div>}
+          {!!items.length && <div className="sheet-in fixed inset-x-0 bottom-0 z-20 rounded-t-sheet border-t border-rule bg-[var(--surface-2)] px-4 pb-safe pt-3 shadow-3"><div className="mx-auto max-w-[488px] pb-3"><Btn big className="w-full" disabled={busy || f.name.trim().length < 2 || f.phone.trim().length < 9 || (!pickup && !f.landmark.trim() && !f.pin)} onClick={() => void send()}>{busy ? t.wait : `${t.send_order} · ${kes(total)}`}</Btn></div></div>}
         </>
       )}
+    </div>
     </div>
   );
 }

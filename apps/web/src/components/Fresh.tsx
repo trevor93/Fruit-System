@@ -12,19 +12,18 @@ export function Ribbon({ batch, today, life, className }: { batch: Batch | null;
   return <div className={`ribbon ${className ?? ''}`} aria-hidden><i style={{ width: `${Math.max(8, Math.min(100, (left / Math.max(1, life)) * 100))}%`, background: FRESH_COLOR[freshness(batch, today)] }} /></div>;
 }
 /** One crate per batch, oldest at the bottom; the width of a crate is how much is left in it. */
-export function CrateStack({ d, batches, today, width = 64 }: { d: FruitData; batches: Batch[]; today: string; width?: number }) {
+export function CrateStack({ d, batches, today, width = 60 }: { d: FruitData; batches: Batch[]; today: string; width?: number }) {
   const shown = batches.slice(0, 5);
   const most = Math.max(1, ...shown.map((b) => onHand(d, b)));
-  const h = 13;
-  const H = 5 * h + 3;
+  const h = 11;
+  const H = Math.max(2, shown.length) * h + 2;
   return (
     <svg width={width} height={H} viewBox={`0 0 64 ${H}`} aria-hidden className="shrink-0">
-      <path d={`M2 ${H - 1.5}h60`} stroke="var(--line)" strokeWidth="2" />
       {shown.map((b, i) => {
         const w = 20 + 40 * (onHand(d, b) / most);
-        const y = H - 3 - (i + 1) * h;
+        const y = H - 1 - (i + 1) * h;
         const c = FRESH_COLOR[freshness(b, today)];
-        return <g key={b.id}><rect x={(64 - w) / 2} y={y} width={w} height={h - 2} rx="2" fill={c} /><path d={`M${(64 - w) / 2 + 4} ${y + 5.5}h${w - 8}`} stroke="var(--surface)" strokeWidth="1.6" /></g>;
+        return <rect key={b.id} x={64 - w} y={y} width={w} height={h - 3} rx="4" fill={c} opacity={1 - i * 0.13} />;
       })}
     </svg>
   );

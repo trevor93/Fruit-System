@@ -6,7 +6,7 @@ import { useApp, useDay } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { MpesaFull } from '@/components/ServiceIcons';
-import { Btn, Card, Empty, Field, H2, List, Page, Pill, Row, Segmented, Sheet, cx, inputCls, numOf } from '@/components/ui';
+import { Btn, Card, Empty, Field, H2, Lamp, List, Page, Pill, Row, Segmented, Sheet, cx, inputCls, numOf } from '@/components/ui';
 
 export function Mpesa() {
   const t = useT();
@@ -38,7 +38,7 @@ export function Mpesa() {
   };
   return (
     <Page title={t.mpesa} back>
-      <div className="flex items-end justify-between gap-3"><div><div className="narrow text-s64 font-extrabold"><span className="mr-1 align-top text-s28 text-dim">KSh</span>{sum(today, (x) => x.amount_kes).toLocaleString('en-KE')}</div><p className="text-s16 text-dim">{t.received_today(today.length)}</p></div><span className="mb-6 rounded-lg bg-white px-2 py-1"><MpesaFull className="h-7 w-auto" /></span></div>
+      <Lamp value={sum(today, (x) => x.amount_kes)} foot={t.received_today(today.length)} right={<span className="shrink-0 self-start rounded-lg bg-white px-2 py-1"><MpesaFull className="h-7 w-auto" /></span>} />
       <div className="my-4 grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => setPaste('')}><ClipboardPaste size={18} />{t.paste_sms}</Btn><Btn tone="plain" onClick={() => setAsk({ phone: '', amount: '' })}><SmartphoneNfc size={18} />{t.stk_ask}</Btn></div>
       <Segmented label={t.mpesa} value={tab} onChange={setTab} options={[{ value: 'open', label: open.length ? `${t.to_match} (${open.length})` : t.to_match }, { value: 'all', label: t.all }]} />
       <div className="mt-4 grid gap-3">
@@ -47,7 +47,7 @@ export function Mpesa() {
             {!open.length && <Empty text={t.all_matched} />}
             {open.map((x) => { const m = suggest(data, x.id); const bad = x.status === 'suspicious'; return (
               <Card key={x.id} className={bad ? '!border-rot' : ''}>
-                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-s16 font-bold">{x.payer_name || x.phone || t.unknown_payer}</p><p className="text-s14 text-dim">{x.provider_tx_id} · {hhmm(x.tx_time)}{x.account_ref ? ` · ${x.account_ref}` : ''}</p></div><span className="narrow text-s28 font-extrabold">{kes(x.amount_kes)}</span></div>
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-s16 font-bold">{x.payer_name || x.phone || t.unknown_payer}</p><p className="text-s14 text-dim">{x.provider_tx_id} · {hhmm(x.tx_time)}{x.account_ref ? ` · ${x.account_ref}` : ''}</p></div><span className="narrow shrink-0 whitespace-nowrap text-s28 font-extrabold">{kes(x.amount_kes)}</span></div>
                 {bad ? <p className="mt-2 flex items-start gap-2 text-s16 text-rot"><AlertTriangle size={20} className="mt-0.5 shrink-0" />{t.suspicious_hint}</p> : <p className="mt-2 text-s16">{m.type === 'none' ? t.no_guess : t.looks_like(what(m))}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">{!bad && m.type !== 'none' && <Btn onClick={() => act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok)}>{t.yes_match}</Btn>}<Btn tone="plain" onClick={() => setPick(x)}>{t.choose}</Btn><Btn tone="quiet" onClick={() => act((d, a) => ignoreTxn(d, a, x.id), t.set_aside)}>{t.not_ours}</Btn></div>
               </Card>

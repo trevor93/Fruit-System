@@ -5,7 +5,7 @@ import { addDays, debtors, kes, num, periodDays, report, reportCsv, sum, supplie
 import { useApp, useDay } from '@/lib/store';
 import { dayText, pick, useBiz, useT } from '@/i18n';
 import { saveFile } from '@/lib/file';
-import { Btn, Card, Empty, H2, List, Page, Row, Segmented, cx, inputCls } from '@/components/ui';
+import { Btn, Card, Empty, H2, Lamp, List, Page, Row, Segmented, cx, inputCls } from '@/components/ui';
 import { DayBars, HourStrip, NameBars } from '@/components/Charts';
 
 export function Ripoti() {
@@ -35,9 +35,7 @@ export function Ripoti() {
       <p className="mt-4 text-s14 text-dim">{title}</p>
       {!r.count && !r.spoiled_kes && !r.expenses ? <div className="mt-3"><Empty text={t.nothing_period} /></div> : (
         <>
-          <p className="text-s16 font-semibold">{r.costs_known ? t.profit : t.profit_so_far}</p>
-          <p className={cx('narrow text-s64 font-extrabold', r.profit < 0 && 'text-rot')} data-testid="profit"><span className="mr-1 align-top text-s28 text-dim">KSh</span>{num(r.profit)}</p>
-          {!r.costs_known && <p className="text-s14 text-ripe">{t.costs_missing}</p>}
+          <Lamp label={r.costs_known ? t.profit : t.profit_so_far} value={r.profit} bad={r.profit < 0} testId="profit" className="mt-2" foot={!r.costs_known && <span className="text-s14 text-ripe">{t.costs_missing}</span>} />
           <dl className="mt-3 divide-y divide-line border-y border-line">
             {([[t.sales, r.revenue, t.n_sales(r.count)], [t.cost_sold, -r.cost_sold, ''], [t.lost_fruit, -r.cost_lost, [r.spoiled_kes ? `${t.upotevu} ${num(r.spoiled_kes)}` : '', r.missing_kes > 0 ? `${t.missing} ${num(r.missing_kes)}` : '', r.given_kes ? `${t.gave} ${num(r.given_kes)}` : ''].filter(Boolean).join(', ')], [t.matumizi, -r.expenses, '']] as const).map(([k, v, sub]) => <div key={k} className="flex min-h-[52px] items-center justify-between gap-3 py-1.5"><dt className="min-w-0 text-s16">{k}{sub && <span className="block text-s14 text-dim">{sub}</span>}</dt><dd className="narrow text-s20 font-bold">{v < 0 ? `−${kes(-v)}` : kes(v)}</dd></div>)}
           </dl>
