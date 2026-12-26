@@ -12,6 +12,7 @@ import { useApp, useCan, useUser, type Screen } from '@/lib/store';
 import { useBiz, useT } from '@/i18n';
 import { useBackClose } from '@/lib/backstack';
 import { Wordmark } from '@/brand/Logo';
+import { LiquidBar } from './LiquidBar';
 import { HermesIcon, MpesaIcon, WhatsAppIcon } from './ServiceIcons';
 import { Page, Pill, Sheet, cx } from './ui';
 import { ChatPanel } from '@/features/Msaidizi';
@@ -99,25 +100,15 @@ export function BottomNav() {
   const go = useApp((s) => s.go);
   const tabs = useTabs();
   useEffect(() => {
-    document.documentElement.style.setProperty('--tab-h', '64px');
+    document.documentElement.style.setProperty('--tab-h', '76px');
     return () => { document.documentElement.style.setProperty('--tab-h', '0px'); };
   }, []);
-  const active = tabs.some((x) => x.s === screen) ? screen : 'zaidi';
   return (
-    <nav className="no-print fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface pb-safe" aria-label={t.menu}>
-      <div className="mx-auto grid h-16 max-w-[520px]" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-        {tabs.map(({ s, icon, label, brand }) => {
-          const on = active === s;
-          const I = icon as Icon;
-          return (
-            <button key={s} onClick={() => go(s)} aria-current={on ? 'page' : undefined} className={cx('press flex min-w-0 flex-col items-center justify-center gap-0.5', on ? 'text-ink' : 'text-dim')}>
-              <span className={cx('nm-tab-pill', on && 'tint-orange text-accent')}>{brand ? <I className={cx('h-6 w-6', !on && 'opacity-75')} /> : <I size={22} />}</span>
-              <span className="max-w-full truncate px-0.5 text-[12px] font-semibold leading-4">{label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </nav>
+    <LiquidBar
+      label={t.menu} className="no-print" onSelect={go}
+      current={tabs.some((x) => x.s === screen) ? screen : 'zaidi'}
+      items={tabs.map(({ s, icon, label }) => { const I = icon as Icon; return { id: s, label, icon: <I size={23} /> }; })}
+    />
   );
 }
 

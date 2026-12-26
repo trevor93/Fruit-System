@@ -95,13 +95,22 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border-radius
 .no-bar { scrollbar-width: none; }
 .no-bar::-webkit-scrollbar { display: none; }
 
+/* The bottom bar is the Naim liquid glass bar (liquid-bar.css, D30), in this app's colours. */
+.lbar {
+  z-index: 30; --lb-max: 520px;
+  --lb-glass: 20, 18, 16; --lb-accent: 255, 122, 0; --lb-ink: var(--ink); --lb-dim: #B8AFA1; --lb-on: #FF9233;
+  --lb-badge: #FF7A00; --lb-on-badge: #000; --lb-focus: var(--focus);
+}
+[data-theme='light'] .lbar { --lb-glass: 255, 255, 255; --lb-dim: var(--ink-dim); --lb-on: #9A3412; }
+
 /* The tab bar sets --tab-h; a page with its own bottom bar (Sell's basket, the assistant's composer) sets --bar
    (lib/bar.ts). The floating buttons rise above both, and pages end just above it all. */
 :root { --bar: 0px; --tab-h: 0px; }
+html[data-lbar-away] { --tab-h: 0px !important; } /* the phone's keyboard is open and the tabs stepped away: no gap above it */
 .stack-fab { bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 12px); }
 .stack-menu { bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 82px); }
 .stack-agent { bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 142px); }
-.above-tabs { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
+.above-tabs { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); clip-path: inset(-120px 0 0); } /* its shadow falls on the page above, not on the tabs */
 /* A sale in hand: the floating buttons wait until it is recorded. */
 [data-alone] :is(.stack-fab, .stack-menu, .stack-agent) { display: none; }
 .page-end { padding-bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 92px); }

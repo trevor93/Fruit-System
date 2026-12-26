@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './app/App';
 import { boot } from './lib/store';
+import './liquid-bar.css';
 import './index.css';
 
 void boot();

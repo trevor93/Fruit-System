@@ -1,0 +1,175 @@
+/* The Naim liquid bar. James's Duka bar, in glass: a docked bar, a soft pill behind the current icon, words under every
+   icon, and one raised button where an app has a main action in the middle. Each app sets the colours in the first block
+   on `.lbar`; nothing below it names a colour of its own except light (white) and shade (black).
+   No color-mix, no :has, no nesting: old Android WebViews read all of it. */
+.lbar {
+  --lb-glass: 25, 28, 32;        /* r, g, b: the app's surface */
+  --lb-accent: 217, 72, 15;      /* r, g, b: the app's own accent */
+  --lb-ink: #f3eee6;             /* the current word */
+  --lb-dim: #bdb6ac;             /* the other words and icons */
+  --lb-on: #ff7a45;              /* the current icon: the accent, light enough to read on the glass */
+  --lb-raised: #d9480f;          /* the raised button and its icon */
+  --lb-on-raised: #fff4ec;
+  --lb-badge: #d9480f;
+  --lb-on-badge: #fff;
+  --lb-focus: #f5a623;
+  --lb-h: 76px;
+  --lb-max: 480px;
+  --lb-text: 12px;
+  --lb-pad: 6px;                 /* the row's room at its two ends */
+  --lb-end: 0px;                 /* more room at the right end, for a button of the app's own that sits on the bar */
+  --lb-safe: env(safe-area-inset-bottom, 0px); /* the phone's own strip under the bar */
+  --lb-r: 0px;                   /* top corners; rounded on wide screens below */
+  --lb-fill: .60;                /* how much of the surface colour is in the glass, at its edge */
+  --lb-fill-low: .82;            /* and down where the words are */
+  --lb-under: .50;               /* how far a bright page behind the glass is turned down */
+  --lb-pill: .26;                /* how strong the accent is in the pill */
+  --lb-light: 1;                 /* how strong the light on the rim is */
+  --lb-shade: 0, 0, 0;
+  --lb-cast: .55;                /* the soft shadow the bar lays on the page above it */
+
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  display: flex; justify-content: center;
+  pointer-events: none;          /* beside the bar on a laptop, the page stays clickable */
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1);
+}
+.lbar *, .lbar *::before, .lbar *::after { box-sizing: border-box; }
+.lbar-frame { position: relative; width: 100%; max-width: var(--lb-max); padding-bottom: var(--lb-safe); pointer-events: auto; }
+
+/* ---- the glass: frost, the page's own colour coming through, and an edge that catches the light */
+.lbar-glass {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  border-radius: var(--lb-r) var(--lb-r) 0 0;
+  background-color: rgb(var(--lb-glass));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 45%);
+  box-shadow: 0 -18px 36px -22px rgba(var(--lb-shade), var(--lb-cast));
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .lbar-glass {
+    background-color: transparent;
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 45%),
+      linear-gradient(180deg, rgba(var(--lb-glass), var(--lb-fill)), rgba(var(--lb-glass), var(--lb-fill-low)) 46px);
+    -webkit-backdrop-filter: blur(12px) saturate(1.8) brightness(var(--lb-under));
+    backdrop-filter: blur(12px) saturate(1.8) brightness(var(--lb-under));
+  }
+  html[data-lbar='bend'] .lbar-glass {
+    backdrop-filter: url(#lbar-bend) saturate(1.8) brightness(var(--lb-under));
+  }
+}
+/* the lit rim: a hairline along the top, brightest above the current tab */
+.lbar-glass::before {
+  content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; padding: 1px 0 0; pointer-events: none;
+  opacity: var(--lb-light);
+  background:
+    radial-gradient(130px 60px at var(--lb-at, calc(var(--lb-pad) + (var(--lb-i, 0) + .5) * (100% - 2 * var(--lb-pad) - var(--lb-end)) / var(--lb-n, 5))) 0, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 100%),
+    linear-gradient(90deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .24) 50%, rgba(255, 255, 255, .10));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+/* the light that gets inside: a sheen under the rim and the accent spilling from the current tab */
+.lbar-glass::after {
+  content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; pointer-events: none;
+  background:
+    radial-gradient(110px 64px at var(--lb-at, calc(var(--lb-pad) + (var(--lb-i, 0) + .5) * (100% - 2 * var(--lb-pad) - var(--lb-end)) / var(--lb-n, 5))) 26px, rgba(var(--lb-accent), .15), rgba(var(--lb-accent), 0) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, calc(.09 * var(--lb-light))), rgba(255, 255, 255, 0) 14px);
+}
+
+/* ---- the row */
+.lbar-row { position: relative; display: flex; height: var(--lb-h); padding: 0 calc(var(--lb-pad) + var(--lb-end)) 0 var(--lb-pad); touch-action: pan-y; }
+.lbar-item {
+  position: relative; z-index: 1; flex: 1 1 0; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; background: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  color: var(--lb-dim); font: inherit; font-size: var(--lb-text); line-height: 16px; font-weight: 600; letter-spacing: 0; text-align: center; text-decoration: none; text-transform: none;
+  cursor: pointer; border-radius: 18px; touch-action: pan-y; -webkit-touch-callout: none;
+  transition: color .16s ease-out;
+}
+.lbar-ic { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 32px; }
+.lbar-ic > svg, .lbar-ic > img { display: block; width: 23px; height: 23px; flex: none; transition: transform .28s cubic-bezier(.3, 1.4, .5, 1); }
+.lbar-tx { display: block; max-width: 100%; padding: 0 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lbar-item[aria-current]:not([aria-current='false']) { color: var(--lb-ink); }
+.lbar-item[aria-current]:not([aria-current='false']) .lbar-ic { color: var(--lb-on); }
+/* while the drop is on its way, what it is over is lit and what it left is not */
+.lbar[data-moving] .lbar-item[aria-current]:not([data-lit]), .lbar[data-moving] .lbar-item[aria-current]:not([data-lit]) .lbar-ic { color: var(--lb-dim); }
+.lbar .lbar-item[data-lit] { color: var(--lb-ink); }
+.lbar .lbar-item[data-lit] .lbar-ic { color: var(--lb-on); }
+@media (hover: hover) and (pointer: fine) { .lbar-item:hover { color: var(--lb-ink); } }
+.lbar-item:focus { outline: none; }
+.lbar-item:focus-visible { outline: 2px solid var(--lb-focus); outline-offset: -4px; }
+.lbar-item:disabled, .lbar-item[aria-disabled='true'] { opacity: .45; cursor: default; }
+
+/* ---- a count on an icon */
+.lbar-badge {
+  position: absolute; top: -3px; left: calc(50% + 5px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--lb-badge); color: var(--lb-on-badge); font-size: 11px; line-height: 18px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center;
+  box-shadow: 0 0 0 2px rgba(var(--lb-glass), .9);
+}
+
+/* ---- the pill at rest: James's, with the light of the glass on its upper edge */
+.lbar-pill, .lbar-drop { position: absolute; pointer-events: none; border-radius: 999px; }
+.lbar-pill {
+  z-index: 0; width: 56px; height: 32px;
+  top: calc((var(--lb-h) - 52px) / 2);
+  left: calc(var(--lb-pad) + (var(--lb-i, 0) + .5) * (100% - 2 * var(--lb-pad) - var(--lb-end)) / var(--lb-n, 5) - 28px);
+  background: linear-gradient(180deg, rgba(var(--lb-accent), var(--lb-pill)), rgba(var(--lb-accent), calc(var(--lb-pill) * .6)));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(255, 255, 255, .04), 0 1px 3px rgba(var(--lb-shade), .18);
+}
+.lbar[data-none]:not([data-moving]) .lbar-pill { visibility: hidden; }
+
+/* ---- the drop: the pill, lifted. It lies over the icons and bends them. */
+.lbar-drop {
+  z-index: 2; top: 0; left: 0; opacity: 0; will-change: transform, opacity;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .10), rgba(255, 255, 255, .02) 42%, rgba(var(--lb-accent), .10));
+  box-shadow:
+    0 10px 24px -8px rgba(var(--lb-shade), .55), 0 2px 6px rgba(var(--lb-shade), .22),
+    inset 0 0 14px rgba(255, 255, 255, .07), inset 0 -8px 14px -8px rgba(var(--lb-accent), .45);
+}
+.lbar-drop::before {
+  content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit; padding: 1.4px;
+  background: conic-gradient(from 300deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .22) 70deg, rgba(255, 255, 255, .10) 140deg, rgba(255, 255, 255, .72) 190deg, rgba(255, 255, 255, .14) 250deg, rgba(255, 255, 255, .5) 320deg, rgba(255, 255, 255, .95));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.lbar-drop::after {
+  content: ''; position: absolute; top: 0; right: 0; bottom: 0; left: 0; border-radius: inherit;
+  background: radial-gradient(60% 34% at 50% 0, rgba(255, 255, 255, .24), rgba(255, 255, 255, 0) 100%);
+}
+html[data-lbar='bend'] .lbar-drop { backdrop-filter: url(#lbar-drop) saturate(1.15); }
+/* without the bend, the icon under the drop grows by itself */
+html:not([data-lbar='bend']) .lbar[data-moving] .lbar-item[data-lit] .lbar-ic > svg { transform: scale(1.14); }
+
+/* ---- the raised button: solid, in a ring of the bar's own glass */
+.lbar-item[data-raised] { justify-content: flex-end; padding-bottom: 9px; gap: 0; }
+.lbar-item[data-raised] .lbar-ic {
+  position: absolute; left: 50%; top: -22px; width: 68px; height: 68px; margin-left: -34px; border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .09), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, .05)), var(--lb-raised);
+  color: var(--lb-on-raised);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 0 rgba(0, 0, 0, .14), 0 0 0 4px rgb(var(--lb-ring, var(--lb-glass))), 0 0 0 5px rgba(255, 255, 255, calc(.09 * var(--lb-light))), 0 16px 28px -10px rgba(var(--lb-shade), .7);
+  transition: transform .3s cubic-bezier(.3, 1.5, .5, 1);
+}
+.lbar-item[data-raised] .lbar-ic > svg { width: 28px; height: 28px; }
+.lbar .lbar-item[data-raised] .lbar-ic, .lbar .lbar-item[data-raised][aria-current] .lbar-ic { color: var(--lb-on-raised); }
+.lbar-item[data-raised]:active .lbar-ic { transform: scale(.94); transition-duration: .09s; }
+
+/* ---- wide screens: the same bar, its corners rounded so the glass shows its whole edge */
+@media (min-width: 560px) { .lbar { --lb-r: 26px; } .lbar-glass::before { padding: 1px 1px 0; } }
+
+html[data-lbar-away] .lbar { transform: translateY(calc(100% + 28px)); }
+
+/* ---- a light app */
+.lbar[data-tone='light'], [data-theme='light'] .lbar {
+  --lb-fill: .80; --lb-fill-low: .92; --lb-under: 1.06; --lb-pill: .17; --lb-shade: 60, 40, 20; --lb-cast: .2;
+}
+.lbar[data-tone='light'] .lbar-glass::before, [data-theme='light'] .lbar .lbar-glass::before {
+  background:
+    radial-gradient(130px 60px at var(--lb-at, calc(var(--lb-pad) + (var(--lb-i, 0) + .5) * (100% - 2 * var(--lb-pad) - var(--lb-end)) / var(--lb-n, 5))) 0, #fff, rgba(255, 255, 255, 0) 100%),
+    linear-gradient(rgba(var(--lb-shade), .16), rgba(var(--lb-shade), .16));
+}
+
+@media (prefers-reduced-motion: reduce) { .lbar, .lbar * { transition: none !important; } .lbar-drop { display: none; } }
+@media (prefers-reduced-transparency: reduce) { .lbar .lbar-glass { background-color: rgb(var(--lb-glass)); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (forced-colors: active) { .lbar-glass { border-top: 1px solid CanvasText; } .lbar-pill { border: 2px solid Highlight; } }
+@media print { .lbar { display: none; } }
