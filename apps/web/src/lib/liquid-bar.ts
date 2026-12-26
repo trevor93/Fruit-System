@@ -137,6 +137,9 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
 
   /* ---- the glass */
   let bends = bend === 'auto' ? canBend() : bend
+  /** Seconds a frame took with the bend, once a slow move has put it to the test, and whether that test is over. */
+  let pace = 0
+  let settled = false
   const defs = el('svg', { width: 0, height: 0, 'aria-hidden': 'true', focusable: 'false', style: 'position:absolute;width:0;height:0;pointer-events:none' })
   let drawn = ''
   const drop = { w: 0, h: DROP_H + TAB_BAR.lift }
@@ -223,10 +226,19 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
     nav.removeAttribute('data-moving')
     nav.style.removeProperty('--lb-at')
     if (!waiting) light(-1)
-    // Under 30 frames a second while it moved: this phone keeps the frost and lets the bend go.
-    if (bends && bend === 'auto' && frames > 9 && slow / frames > 0.034) {
-      bends = false
-      glaze()
+    // Under 30 frames a second while it moved: the next move goes without the bend. Only where that is clearly quicker does
+    // the bend stay away; where the whole screen is slow it is not to blame, and it comes back for good.
+    if (bend === 'auto' && frames > 9 && !settled) {
+      const took = slow / frames
+      if (pace) {
+        settled = true
+        bends = took > pace * 0.8
+        glaze()
+      } else if (bends && took > 0.034) {
+        pace = took
+        bends = false
+        glaze()
+      }
     }
     frames = slow = 0
   }
