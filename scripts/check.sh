@@ -10,5 +10,5 @@ bad=0
 for i in "${!names[@]}"; do
   if wait "${pids[$i]}"; then echo "PASS ${names[$i]}: $(grep -v '^$' "$out/${names[$i]}" | grep -E 'Tests |rls:|index-.*\.js|passed' | tail -1 | xargs)"; else echo "FAIL ${names[$i]}"; tail -40 "$out/${names[$i]}"; bad=1; fi
 done
-grep -rqE 'Neema Demo|Demo Traders' apps/web/dist && { echo "FAIL demo data in the client's build"; bad=1; }
+grep -rqE 'Asha Demo|Demo Traders' apps/web/dist && { echo "FAIL demo data in the client's build"; bad=1; }
 exit $bad

@@ -154,13 +154,14 @@ export const useApp = create<State>((set, get) => ({
 export async function boot(): Promise<void> {
   try {
     if (__DEMO__) {
-      const today = businessDay(new Date());
-      if ((await getMeta<string>('demo_day')) !== today) {
+      // The number goes up when the sample itself changes, so phones that already have today's take the new one.
+      const sample = `${businessDay(new Date())} v2`;
+      if ((await getMeta<string>('demo_day')) !== sample) {
         const { makeDemo } = await import('./demo');
         const { wipe } = await import('./db');
         await wipe();
         await makeDemo();
-        await setMeta('demo_day', today);
+        await setMeta('demo_day', sample);
       }
     } else if (await getMeta('demo_day')) {
       // This phone opened the sample book on this address before: none of it may enter the real one.

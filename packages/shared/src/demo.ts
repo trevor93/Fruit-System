@@ -39,12 +39,12 @@ export function makeDemo(now = new Date(), days = 45): FruitData {
   let d = emptyData();
   const own = (when: string): Actor => ({ id: null, role: 'owner', kind: 'system', now: when });
   d = E.add(d, 'businesses', {
-    id: crypto.randomUUID(), slug: 'fruitphil', brand_key: 'fruitphil', name: 'FruitPhil', owner_name: 'Neema Demo', phone: '0700000001', location_text: 'Demo Market, Stall 12', market_name: 'Demo Market', stall_no: '12', lat: -1.2921, lng: 36.8219,
+    id: crypto.randomUUID(), slug: 'fruitphil', brand_key: 'fruitphil', name: 'FruitPhil', owner_name: 'Beth', phone: '0700000001', location_text: 'Demo Market, Stall 12', market_name: 'Demo Market', stall_no: '12', lat: -1.2921, lng: 36.8219,
     mpesa_mode: 'till', till_number: '000000', store_number: '', paybill: '', pochi_phone: '', opening_hours: { open: '06:00', close: '20:00' }, business_day_start: '04:30', settings: { ...DEFAULT_SETTINGS, zone_fees: { 'Near the market': 50, 'Up to 3 km': 100, 'Up to 8 km': 200 }, supplier_limit_kes: 6000 },
     plan: 'biashara', plan_rhythm: 'monthly', plan_state: 'active', created_at: t0,
   });
   const staff = (name: string, role: Role, phone: string) => { const s = E.saveStaff(d, own(t0), { name, role, phone, food_cert_expires_on: addDays(today, role === 'seller' ? 40 : 120) }); d = s.data; return s.id; };
-  const owner = staff('Neema Demo', 'owner', '0700000001');
+  const owner = staff('Beth', 'owner', '0700000001');
   const sellers = [staff('Asha Demo', 'seller', '0700000002'), staff('Brian Demo', 'seller', '0700000003')];
   const rider = staff('Musa Demo', 'delivery', '0700000004');
   const O = (when: string): Actor => ({ id: owner, role: 'owner', kind: 'staff', now: when });
