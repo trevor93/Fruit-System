@@ -54,9 +54,26 @@
     -webkit-backdrop-filter: blur(12px) saturate(1.8) brightness(var(--lb-under));
     backdrop-filter: blur(12px) saturate(1.8) brightness(var(--lb-under));
   }
-  html[data-lbar='bend'] .lbar-glass {
-    backdrop-filter: url(#lbar-bend) saturate(1.8) brightness(var(--lb-under));
-  }
+}
+/* Where the browser can bend: a strip along the top edge bends the page, and the plain frost fades in under it. The strip
+   is all the lens there is, so a phone draws it easily, and a browser that leaves the lens out still shows the frost. */
+html[data-lbar='bend'] .lbar-glass {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background-image:
+    linear-gradient(180deg, rgba(255, 255, 255, .05), rgba(255, 255, 255, 0) 45%),
+    linear-gradient(180deg, rgba(var(--lb-glass), var(--lb-fill)), rgba(var(--lb-glass), var(--lb-fill-low)) 46px),
+    linear-gradient(rgba(0, 0, 0, calc(1 - var(--lb-under))), rgba(0, 0, 0, calc(1 - var(--lb-under))));
+}
+html[data-lbar='bend'] .lbar-frame::before, html[data-lbar='bend'] .lbar-frame::after {
+  content: ''; position: absolute; top: 0; right: 0; left: 0; z-index: -1; border-radius: var(--lb-r) var(--lb-r) 0 0; pointer-events: none;
+}
+html[data-lbar='bend'] .lbar-frame::before {
+  bottom: 0; backdrop-filter: blur(12px) saturate(1.8);
+  -webkit-mask: linear-gradient(transparent 2px, #000 16px); mask: linear-gradient(transparent 2px, #000 16px);
+}
+html[data-lbar='bend'] .lbar-frame::after {
+  z-index: -2; height: 30px; backdrop-filter: url(#lbar-bend) saturate(1.8);
+  -webkit-mask: linear-gradient(#000 13px, transparent 27px); mask: linear-gradient(#000 13px, transparent 27px);
 }
 /* the lit rim: a hairline along the top, brightest above the current tab */
 .lbar-glass::before {
@@ -117,6 +134,7 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), inset 0 -1px 0 rgba(255, 255, 255, .04), 0 1px 3px rgba(var(--lb-shade), .18);
 }
 .lbar[data-none]:not([data-moving]) .lbar-pill { visibility: hidden; }
+.lbar[data-none]:not([data-moving]) .lbar-glass { --lb-at: -300px; } /* no current tab, no light above one */
 
 /* ---- the drop: the pill, lifted. It lies over the icons and bends them. */
 .lbar-drop {

@@ -22,6 +22,8 @@ const RIM = { bar: 15, drop: 9 }
 /** How far the edge pushes what is behind it, and how much the drop magnifies. */
 const PUSH = { bar: 24, drop: 11 }
 const ZOOM = 0.12
+/** The bending strip along the top of the bar (px); as high as in liquid-bar.css. */
+const EDGE_H = 30
 
 /* ---- the lens: how far each point of the glass pushes what is behind it, worked out from the shape with Snell's law. */
 const EDGE = Array.from({ length: 129 }, (_, i) => {
@@ -37,7 +39,7 @@ function lensMap(w: number, h: number, r: number, bezel: number, zoom: number, p
   const c = document.createElement('canvas')
   const W = (c.width = Math.max(2, Math.round(w / 2)))
   const H = (c.height = Math.max(2, Math.round(h / 2)))
-  const x = c.getContext('2d')
+  const x = c.getContext('2d', { willReadFrequently: true }) // drawn in memory: a canvas on the GPU costs a phone 100 ms to read back
   if (!x) return ''
   const im = x.createImageData(W, H)
   const tall = open ? h * 2 : h
@@ -68,8 +70,6 @@ function lensMap(w: number, h: number, r: number, bezel: number, zoom: number, p
       const m = d < bezel ? EDGE[Math.round(Math.max(0, d / bezel) * 128)]! / EDGE_MAX : 0
       im.data[o] = 128 + Math.max(-1, Math.min(1, nx * m - (px * zoom) / push)) * 127
       im.data[o + 1] = 128 + Math.max(-1, Math.min(1, ny * m - (py * zoom) / push)) * 127
-      const edge = Math.max(0, Math.min(1, 1.15 - d / bezel))
-      im.data[o + 2] = 255 * edge * edge * (3 - 2 * edge)
       im.data[o + 3] = 255
     }
   }
@@ -85,14 +85,15 @@ const el = (name: string, attrs: Record<string, string | number>, ...kids: SVGEl
   return n
 }
 
-/** The filter of one piece of glass. The drop is clear and parts the colours at its rim, as thick glass does. The bar is
-    frosted (`frost`, px) with a clear, bending edge: blue in the map says how much of the edge is seen at each point. */
-function lensFilter(id: string, map: string, w: number, h: number, push: number, frost: number) {
+/** The filter of one piece of glass. The drop is clear and parts the colours at its rim, as thick glass does. The bar's
+    is only its upper edge (EDGE_H): the frost below it is the stylesheet's own blur, which a phone draws much faster and
+    which stays where a browser does not draw this filter. */
+function lensFilter(id: string, map: string, w: number, h: number, push: number, clear: boolean) {
   const bend = (k: number, from: string, out: string) =>
     el('feDisplacementMap', { in: from, in2: 'm', scale: push * 2 * (1 + k * 0.035), xChannelSelector: 'R', yChannelSelector: 'G', result: out })
   const only = (from: string, row: string, out: string) => el('feColorMatrix', { in: from, type: 'matrix', values: row, result: out })
   const kids: SVGElement[] = [el('feImage', { href: map, x: 0, y: 0, width: w, height: h, preserveAspectRatio: 'none', result: 'm' })]
-  if (!frost) {
+  if (clear) {
     kids.push(
       bend(-1, 'SourceGraphic', 'r'), only('r', '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', 'R'),
       bend(0, 'SourceGraphic', 'g'), only('g', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', 'G'),
@@ -100,16 +101,7 @@ function lensFilter(id: string, map: string, w: number, h: number, push: number,
       el('feBlend', { in: 'R', in2: 'G', mode: 'screen', result: 'RG' }),
       el('feBlend', { in: 'RG', in2: 'B', mode: 'screen' }),
     )
-  } else {
-    kids.push(
-      el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: frost, result: 'f' }),
-      el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 0.8, result: 'c' }),
-      bend(0, 'c', 'o'),
-      only('m', '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0', 'k'),
-      el('feComposite', { in: 'o', in2: 'k', operator: 'in', result: 'e' }),
-      el('feComposite', { in: 'e', in2: 'f', operator: 'over' }),
-    )
-  }
+  } else kids.push(el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: 0.8, result: 'c' }), bend(0, 'c', 'o'))
   return el('filter', { id, x: 0, y: 0, width: 1, height: 1, primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' }, ...kids)
 }
 
@@ -126,7 +118,7 @@ const isCurrent = (n: Element) => {
   return v !== null && v !== 'false'
 }
 const isField = (n: Element | null) =>
-  !!n && (n.matches('textarea, select, [contenteditable=""], [contenteditable="true"]') || (n instanceof HTMLInputElement && !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/.test(n.type)))
+  n instanceof HTMLElement && (n.isContentEditable || n.matches('textarea, select') || (n instanceof HTMLInputElement && !/^(button|checkbox|radio|range|submit|reset|file|color|image)$/.test(n.type)))
 
 const running = new WeakMap<HTMLElement, () => void>()
 
@@ -157,19 +149,27 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
       return
     }
     const w = glass.offsetWidth
-    const h = glass.offsetHeight
     const r = parseFloat(getComputedStyle(glass).borderTopLeftRadius) || 0
     drop.w = Math.round(slotWidth(list)) + TAB_BAR.lift
-    const sig = [w, h, r, drop.w].join()
+    const sig = [w, r, drop.w].join()
     if (sig === drawn) return
     drawn = sig
     defs.textContent = ''
     defs.append(
-      lensFilter('lbar-bend', lensMap(w, h, r, RIM.bar, 0, PUSH.bar, true), w, h, PUSH.bar, 11),
-      lensFilter('lbar-drop', lensMap(drop.w, drop.h, 999, RIM.drop, ZOOM, PUSH.drop, false), drop.w, drop.h, PUSH.drop, 0),
+      lensFilter('lbar-bend', lensMap(w, EDGE_H, r, RIM.bar, 0, PUSH.bar, true), w, EDGE_H, PUSH.bar, false),
+      lensFilter('lbar-drop', lensMap(drop.w, drop.h, 999, RIM.drop, ZOOM, PUSH.drop, false), drop.w, drop.h, PUSH.drop, true),
     )
     if (!defs.isConnected) document.body.append(defs)
     root.setAttribute('data-lbar', 'bend')
+  }
+  /** The frost is there from the start; the bend is worked out when the page has a free moment, so an app opens as fast
+      as before. */
+  const idle = typeof requestIdleCallback === 'function'
+  let soon = 0
+  const glazeSoon = () => {
+    clearTimeout(soon)
+    if (idle) cancelIdleCallback(soon)
+    soon = idle ? requestIdleCallback(glaze, { timeout: drawn ? 200 : 1200 }) : window.setTimeout(glaze, drawn ? 0 : 300)
   }
 
   /* ---- the motion */
@@ -206,13 +206,13 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
   let waiting = 0
 
   const light = (i: number) => {
-    if (i === lit) return
+    if (i === lit && (i < 0 || items()[i]?.hasAttribute('data-lit'))) return // (an app that redraws its page takes the mark off)
     lit = i
     items().forEach((n, k) => n.toggleAttribute('data-lit', k === i))
   }
   /** Where the pill rests is the stylesheet's own sum of these two. */
   const settleAt = (i: number) => {
-    nav.style.setProperty('--lb-i', String(i))
+    nav.style.setProperty('--lb-i', String(Math.max(0, i)))
     nav.style.setProperty('--lb-n', String(Math.max(1, items().length)))
     nav.toggleAttribute('data-none', i < 0 || raised(items()[i]))
   }
@@ -235,7 +235,10 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
     last = now
     frames++
     slow += dt
-    const f = motion.step(dt)
+    // Never more than a 60th of a second at once: a long frame before a short one reads as a jolt, and on a slow phone the
+    // drop would answer its own jolts and never come to rest.
+    let f = motion.step(Math.min(dt, 1 / 60))
+    for (let more = dt - 1 / 60; more > 1e-4; more -= 1 / 60) f = motion.step(Math.min(more, 1 / 60))
     const pill = part('pill')
     const lens = part('drop')
     // The motion's last springs settle long after the eye sees anything move: three still frames are enough.
@@ -284,11 +287,11 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
     const i = chosen()
     clearTimeout(waiting)
     waiting = 0
+    settleAt(i) // (a page without a tab of its own: no pill)
     if (i < 0) {
       if (!raf) light(-1)
       return
     }
-    settleAt(i)
     if (motion.held || i === motion.selected) {
       if (!raf) light(-1)
       return
@@ -383,7 +386,7 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
   const watch = new MutationObserver(sync)
   watch.observe(nav, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-current'] })
   const sized = new ResizeObserver(() => {
-    glaze()
+    glazeSoon()
     if (raf) {
       size = measure()
       motion.layout(size)
@@ -398,10 +401,10 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
   addEventListener('resize', onView)
   document.addEventListener('focusin', onView)
   document.addEventListener('focusout', onView)
-  solid.addEventListener?.('change', glaze)
-  settleAt(Math.max(0, chosen()))
+  solid.addEventListener?.('change', glazeSoon)
+  settleAt(chosen())
   onView()
-  glaze()
+  glazeSoon()
 
   const stop = () => {
     running.delete(nav)
@@ -417,7 +420,9 @@ export function liquidBar(nav: HTMLElement, { when, bend = 'auto' }: LiquidBarOp
     removeEventListener('resize', onView)
     document.removeEventListener('focusin', onView)
     document.removeEventListener('focusout', onView)
-    solid.removeEventListener?.('change', glaze)
+    solid.removeEventListener?.('change', glazeSoon)
+    clearTimeout(soon)
+    if (idle) cancelIdleCallback(soon)
     defs.remove()
     root.removeAttribute('data-lbar')
     root.removeAttribute('data-lbar-away')
