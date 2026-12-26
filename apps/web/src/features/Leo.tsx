@@ -26,7 +26,12 @@ export function useAlerts(): Alert[] {
   const lang = useApp((s) => s.lang);
   const minute = useApp((s) => Math.floor(s.now / 60_000));
   const owner = useUser()?.role === 'owner';
-  return useMemo(() => alerts(data, new Date(minute * 60_000), lang, owner), [data, lang, minute, owner]);
+  const refused = useApp((s) => s.refused);
+  const t = useT();
+  return useMemo(() => [
+    ...(refused.length ? [{ key: 'refused', severity: 'alarm' as const, title: t.refused_n(refused.length), body: refused[0]!.reason, go: 'arifa' }] : []),
+    ...alerts(data, new Date(minute * 60_000), lang, owner),
+  ], [data, lang, minute, owner, refused]);
 }
 
 export function Leo() {

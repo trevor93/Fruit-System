@@ -77,7 +77,9 @@ export function matchPayment(p: Pick<ParsedMpesa, 'amount' | 'payerName' | 'paye
   const unpaid = (d: Order) => (d.payment_status === 'unpaid' || d.payment_status === 'pay_on_delivery') && d.status !== 'cancelled';
   if (p.account) {
     const acc = p.account.toUpperCase().replace(/\s/g, '');
-    const del = ctx.orders.find((d) => d.code.replace('-', '') === acc.replace('-', '') && unpaid(d));
+    // The code as given, or without the phone's letter when only one unpaid order has that number.
+    const near = ctx.orders.filter((d) => unpaid(d) && [d.code, d.code.replace(/[A-Z]$/, '')].some((x) => x.replace('-', '') === acc.replace('-', '')));
+    const del = near.find((d) => d.code.replace('-', '') === acc.replace('-', '')) ?? (near.length === 1 ? near[0] : undefined);
     if (del) return { type: 'order', id: del.id, confidence: 0.99, why: 'account=code' };
     const c = ctx.customers.find((x) => phoneKey(x.phone) === phoneKey(acc) && phoneKey(acc).length === 9);
     if (c) {

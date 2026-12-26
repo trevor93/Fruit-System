@@ -2,7 +2,7 @@
 // and tomorrow's buying list.
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { addDays, brief, buyingPlan, closeDay, countDenominations, dayMoney, DENOMINATIONS, expectedCash, kes, packs, type FruitData } from '@fruit/shared';
+import { addDays, brief, buyingPlan, closeDay, countDenominations, dayMoney, DENOMINATIONS, expectedNow, hhmm, kes, packs, type FruitData } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser } from '@/lib/store';
 import { pick, useBiz, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
@@ -26,20 +26,25 @@ export function Funga() {
   const cups = useCups();
   // Every day the five fruits worth most; the rest once a week from Stock (7.5).
   const rows = useMemo(() => (can('count') ? countable(data).slice(0, 5) : []), [day]);
-  const steps: Step[] = [...(rows.length ? ['count' as const] : []), ...(cups.length && can('cups') ? ['cups' as const] : []), 'cash', 'done'];
+  // Chosen once: closing throws the last cups away, and the steps must not shift under the person's feet.
+  const [steps] = useState<Step[]>(() => [...(rows.length ? ['count' as const] : []), ...(cups.length && can('cups') ? ['cups' as const] : []), 'cash', 'done']);
   const [n, setN] = useState(0);
   const step = steps[n]!;
-  const last = data.cash_sessions.filter((c) => c.staff_id === user.id && c.status === 'closed').pop();
+  const mine = data.cash_sessions.filter((c) => c.staff_id === user.id && c.status === 'closed');
+  // Closing again starts from what the last count left in the box; a new day starts from the change of the day before.
+  const before = mine.filter((c) => c.day === day).pop();
+  const last = mine.find((c) => c.day === mine.filter((x) => x.day !== day).pop()?.day);
+  const start = before?.counted_cash_kes ?? last?.opening_float_kes;
   const [counts, setCounts] = useState<Record<string, string>>({});
-  const [float, setFloat] = useState(last ? String(last.opening_float_kes) : '');
+  const [float, setFloat] = useState(start === undefined ? '' : String(start));
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [note, setNote] = useState('');
   const [left, setLeft] = useState<Record<string, 'spoil' | 'own_use' | 'keep'>>({});
   const [result, setResult] = useState<{ variance: number; missing_units: number; missing_kes: number | null } | null>(null);
   const money = useMemo(() => dayMoney(data, day, user.id), [data, day, user.id]);
+  const [again] = useState(before);
   const cash = countDenominations(Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, numOf(v)])));
-  const expected = expectedCash(numOf(float), money);
-  const already = data.cash_sessions.some((c) => c.day === day && c.staff_id === user.id && c.status === 'closed');
+  const expected = expectedNow(data, day, user.id, numOf(float));
   const next = () => { setN(n + 1); window.scrollTo(0, 0); };
   const close = () => {
     let r: ReturnType<typeof closeDay> | null = null;
@@ -56,7 +61,7 @@ export function Funga() {
   return (
     <Page title={t.funga} back>
       <div className="mb-4 flex gap-1" aria-hidden>{steps.map((s, i) => <span key={s} className={cx('h-1.5 flex-1 rounded-full transition-colors duration-500', i <= n ? 'bg-orange' : 'bg-rule')} />)}</div>
-      {already && step !== 'done' && n === 0 && <Card className="mb-4"><p className="text-s16">{t.closed_already}</p></Card>}
+      {again && n === 0 && <Card className="mb-4"><p className="text-s16">{t.closed_already(hhmm(again.closed_at ?? again.created_at))}</p></Card>}
       {step === 'count' && (
         <>
           <h2 className="wide text-s28 font-bold">{t.close_count}</h2>
@@ -83,7 +88,7 @@ export function Funga() {
         <>
           {n > 0 && <Back onClick={() => setN(n - 1)} />}
           <h2 className="wide text-s28 font-bold">{t.close_cash}</h2>
-          <Field label={t.opening_float} className="mt-3"><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh 0" value={float} onChange={(e) => setFloat(e.target.value)} /></Field>
+          <Field label={again ? t.float_again : t.opening_float} className="mt-3"><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh 0" value={float} onChange={(e) => setFloat(e.target.value)} /></Field>
           <p className="mb-2 mt-4 text-s14 font-semibold text-dim">{t.how_many_each}</p>
           <div className="grid grid-cols-2 gap-x-4 gap-y-2">
             {DENOMINATIONS.map((v) => <label key={v} className="flex items-center gap-2"><span className="narrow w-14 shrink-0 text-right text-s20 font-bold">{v}</span><span className="text-dim">×</span><input className={cx(inputCls, 'num text-center')} inputMode="numeric" value={notes[v] ?? ''} onChange={(e) => setNotes({ ...notes, [v]: e.target.value.replace(/\D/g, '').slice(0, 4) })} aria-label={t.pieces_of(String(v))} /></label>)}
@@ -94,7 +99,7 @@ export function Funga() {
           <Btn big className="mt-5 w-full" onClick={close} disabled={!Object.values(notes).some(Boolean) && expected > 0}>{t.close_now}</Btn>
         </>
       )}
-      {step === 'done' && result && <Done r={result} expected={expected} cash={cash} tolerance={b.settings.cash_tolerance_kes} data={data} day={day} onEnd={() => go('leo')} />}
+      {step === 'done' && result && <Done r={result} expected={cash - result.variance} cash={cash} tolerance={b.settings.cash_tolerance_kes} data={data} day={day} onEnd={() => go('leo')} />}
     </Page>
   );
 }

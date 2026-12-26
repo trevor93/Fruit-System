@@ -179,11 +179,11 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
     const i = parseItems(t.slice(0, t.length).split(/\s+/).join(' '), vocab)[0];
     return call('set_price', { item: i?.product ?? '', unit: i?.unit ?? (/\b(fungu|heap)\b/.test(t) ? 'heap' : undefined), price_kes: last.value });
   }
-  const code = t.match(/\btm[-\s]?(\d{3,6})\b/);
+  const code = t.match(/\btm[-\s]?(\d{3,6}[a-z]?)\b/);
   if (code) {
     const paid = /(amelipwa|amelipa|imelipwa|\bpaid\b)/.test(t);
     const status = /(imefika|imepelekwa|amepeleka|delivered)/.test(t) ? 'delivered' : /(imechukuliwa|collected|picked up)/.test(t) ? 'collected' : /(imepakiwa|packed)/.test(t) ? 'packed' : /(njiani|on the way)/.test(t) ? 'on_the_way' : /(cancel|futwa|ghairi)/.test(t) ? 'cancelled' : undefined;
-    return call('update_order', { code: `TM-${code[1]}`, status, paid: paid || undefined, method: paid ? payMethod(t) : undefined });
+    return call('update_order', { code: `TM-${code[1]!.toUpperCase()}`, status, paid: paid || undefined, method: paid ? payMethod(t) : undefined });
   }
 
   // Counting a crate: "kreti ina embe sabini na tano", "the crate has 75 mangoes".

@@ -6,6 +6,8 @@ import { emptyData, TABLES, type FruitData, type SyncOp, type Table } from '@fru
 export interface StoredRow { k: string; e: Table; p: { id: string; created_at?: string } }
 /** `by`: who made the change, so it is sent with that person's rights. */
 export interface StoredOp extends SyncOp { n?: number; by?: string }
+/** A change the server did not accept, with its reason. */
+export interface Refused { op_id: string; reason: string; op: StoredOp }
 class FruitDb extends Dexie {
   rows!: DexieTable<StoredRow, string>;
   ops!: DexieTable<StoredOp, number>;

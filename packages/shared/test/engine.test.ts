@@ -8,6 +8,8 @@ import { buyingPlan, velocity } from '../src/plan';
 import { report } from '../src/reports';
 import { dates, freshness, landedCosts, onHand, productOnHand } from '../src/stock';
 import { liveSales } from '../src/sales';
+import { matchPayment } from '../src/mpesa';
+import { runTool } from '../src/tools';
 import { at, NOW, owner, rider, seller, stall } from './helpers';
 
 const buy = (d: ReturnType<typeof stall>['d'], ids: ReturnType<typeof stall>['ids'], qty: number, cost: number, when = NOW, x = {}) =>
@@ -183,7 +185,37 @@ describe('closing', () => {
     expect(productOnHand(c.data, ids.mango)).toBe(71);
     expect(countAlarm(c.data, c.data.stock_counts[0]!)).toMatchObject({ alarm: true, kes: 270, units: 9 });
     expect(alerts(c.data, new Date(NOW), 'en')[0]).toMatchObject({ severity: 'alarm', title: '9 mangoes missing' });
-    expect(code(() => E.closeDay(c.data, seller(), { opening_float: 0, counted_cash: 0, counts: [] }))).toBe('already');
+  });
+  it('checks what comes in after a close, without hiding the first result', () => {
+    const { d, ids } = stall();
+    const sale = (x: typeof d, time: string, method: 'cash' | 'mpesa' = 'cash') => E.recordSale(x, seller(at('2026-11-24', time)), { method, items: [{ price_item_id: ids.piece, qty: 5 }] }).data; // KSh 150
+    let n = E.closeDay(sale(d, '18:00'), seller(at('2026-11-24', '19:00')), { opening_float: 200, counted_cash: 300, counts: [] });
+    expect(n.variance).toBe(-50);
+    const late = (x: typeof d) => alerts(x, new Date(at('2026-11-24', '19:40')), 'en').find((a) => a.key.startsWith('late:'));
+    expect(late(n.data)).toBeUndefined();
+    const more = sale(sale(n.data, '19:30'), '19:35', 'mpesa');
+    expect(late(more)?.title).toMatch(/took KSh 150 cash after closing/);
+    // The box went on from the 300 that was counted: 300 + 150.
+    n = E.closeDay(more, seller(at('2026-11-24', '20:00')), { opening_float: 300, counted_cash: 450, counts: [] });
+    expect(n.variance).toBe(0);
+    expect(late(n.data)).toBeUndefined();
+    expect(n.data.cash_sessions.map((c) => [c.expected_cash_kes, c.variance_kes, c.mpesa_kes])).toEqual([[350, -50, 0], [450, 0, 150]]);
+    // A third close, after the owner took the evening's money away and left 100.
+    n = E.closeDay(sale(n.data, '20:10'), seller(at('2026-11-24', '20:30')), { opening_float: 100, counted_cash: 240, counts: [] });
+    expect(n.variance).toBe(-10);
+    expect(report(n.data, '2026-11-24', '2026-11-24').variance[0]).toMatchObject({ closes: 3, total: -60 });
+  });
+  it('counts the cash a seller took from the box for a crate', () => {
+    const { d, ids } = stall();
+    const crate = { method: 'cash' as const, from_box: true, transport_kes: 100, lines: [{ product_id: ids.mango, packs: 1, pack: 'crate' as const, qty: 100 }] };
+    expect(code(() => E.recordPurchase(d, seller(), crate))).toBe('need_paid');
+    const n = E.recordPurchase(d, seller(), { ...crate, paid_kes: 2000 }).data;
+    expect(dayMoney(n, '2026-11-24', 'sel').payouts).toBe(2100);
+    expect(E.closeDay(n, seller(), { opening_float: 3000, counted_cash: 900, counts: [] }).variance).toBe(0);
+    expect(n.purchase_lines[0]!.cost_kes).toBe(0); // the price is still the owner's to add
+    const priced = E.pricePurchase(n, owner(), n.purchases[0]!.id, { [n.purchase_lines[0]!.id]: 1900 });
+    expect(dayMoney(priced, '2026-11-24', 'sel').payouts).toBe(2100);
+    expect(E.recordPurchase(d, owner(), { ...crate, method: 'mpesa', lines: [{ ...crate.lines[0]!, cost_kes: 2000 }] }).data.purchases[0]!.from_box).toBe(false);
   });
   it('says when more is counted than the book holds', () => {
     const { d, ids } = stall();
@@ -283,5 +315,24 @@ describe('today against last week, at the same hour', () => {
     expect(by('09:30')).toBe(30);
     expect(by('15:00')).toBe(60);
     expect(by('15:00', 'sel')).toBe(30);
+  });
+});
+
+describe('order codes from two phones without a network', () => {
+  it('differ by the phone, and are found by number when that is enough', () => {
+    const { d, ids } = stall();
+    const make = (x: typeof d, letter: string) => E.createOrder(x, { ...owner(), letter }, { customer_id: ids.customer, items: [{ price_item_id: ids.piece, qty: 1 }], scheduled_for: '2026-11-24', window: '14:00', pickup: true, placed_via: 'app' });
+    const a = make(d, 'A');
+    const b = make(d, 'K');
+    expect([a.order.code, b.order.code]).toEqual(['TM-1001A', 'TM-1001K']);
+    const both = E.add(a.data, 'orders', b.order);
+    expect(make(both, 'A').order.code).toBe('TM-1002A');
+    expect(E.phoneLetter(both.orders, () => 0)).toBe('B');
+    const say = (x: typeof d, code: string) => runTool(x, 'update_order', { code, status: 'packed' }, { actor: { ...owner(), kind: 'assistant' }, lang: 'en', now: new Date(NOW) });
+    expect(say(a.data, 'TM-1001').data.orders[0]!.status).toBe('packed');
+    expect(say(both, 'TM-1001').text).toMatch(/Which one: TM-1001A.*TM-1001K/);
+    expect(say(both, 'TM-1001K').data.orders.map((o) => o.status)).toEqual(['new', 'packed']);
+    const paid = (x: typeof d, account: string) => matchPayment({ amount: 30, payerName: '', payerPhone: '', txTime: NOW, account }, { orders: x.orders, customers: x.customers, balances: new Map(), sales: [] }).type;
+    expect([paid(a.data, 'TM1001'), paid(both, 'TM1001K'), paid(both, 'TM1001')]).toEqual(['order', 'order', 'none']);
   });
 });

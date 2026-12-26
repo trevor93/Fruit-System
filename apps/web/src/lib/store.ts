@@ -1,10 +1,10 @@
 // The app's state: the records, who is signed in, language, look, screen. Every write is a pure function from
 // @fruit/shared; the rows it changed are saved on the phone at once and, on the live site, queued for the server.
 import { create } from 'zustand';
-import { allowedActions, businessDay, canUser, diff, emptyData, undoLast, WriteError, type Action, type Actor, type FruitData, type Lang, type Staff } from '@fruit/shared';
+import { allowedActions, businessDay, canUser, diff, emptyData, phoneLetter, undoLast, WriteError, type Action, type Actor, type FruitData, type Lang, type Staff, type SyncOp } from '@fruit/shared';
 import type { ChatMsg } from './chat';
 import { closeTopOverlay, nav, type NavState } from './backstack';
-import { getMeta, loadData, saveOps, setMeta } from './db';
+import { getMeta, loadData, saveOps, setMeta, type Refused } from './db';
 import { LIVE } from './env';
 
 export type Screen =
@@ -16,6 +16,7 @@ export interface Toast { id: number; text: string; tone: 'ok' | 'warn' | 'err'; 
 
 const PREFS = 'fruit:prefs';
 const SESSION = 'fruit:user';
+const LETTER = 'fruit:letter';
 export function safe<T>(fn: () => T, fallback: T): T { try { return fn(); } catch { return fallback; } }
 const prefs = safe(() => JSON.parse(localStorage.getItem(PREFS) ?? '{}') as { lang?: Lang; theme?: Theme }, {});
 
@@ -34,6 +35,8 @@ interface State {
   intent: string | null;
   chat: ChatMsg[];
   sync: { state: SyncState; waiting: number };
+  /** Changes the server did not accept. They stay here until someone sends them again or clears them. */
+  refused: Refused[];
   addChat: (...m: ChatMsg[]) => void;
   patchChat: (id: number, p: Partial<ChatMsg>) => void;
   clearChat: () => void;
@@ -52,9 +55,23 @@ interface State {
   tick: () => void;
   clearIntent: () => void;
 }
+let letter = safe(() => localStorage.getItem(LETTER), null);
+/** This phone's own letter in the order codes it gives, drawn once from the letters no order carries yet. */
+const myLetter = (d: FruitData): string => {
+  if (!letter) { const l = phoneLetter(d.orders); letter = l; safe(() => localStorage.setItem(LETTER, l), undefined); }
+  return letter;
+};
 export const homeOf = (role?: string): Screen => (role === 'delivery' ? 'oda' : 'leo');
 let toastId = 0;
 let saving: Promise<unknown> = Promise.resolve();
+/** Changes the phone's disk has not taken yet. A full phone keeps them here, and every later save tries them again. */
+const unsaved: Array<{ ops: SyncOp[]; by?: string }> = [];
+function save() {
+  saving = saving.then(async () => {
+    while (unsaved[0]) { await saveOps(unsaved[0].ops, LIVE, unsaved[0].by); unsaved.shift(); }
+    onQueued();
+  }).catch(() => useApp.getState().toast(useApp.getState().lang === 'sw' ? 'Simu imejaa. Futa nafasi kidogo na uache app wazi: itahifadhi yenyewe.' : 'This phone is full. Free some space and keep the app open: it will save by itself.', 'err'));
+}
 /** Resolves when everything written so far is on the phone's disk. */
 export const settled = () => saving;
 let onQueued: () => void = () => undefined;
@@ -73,20 +90,20 @@ export const useApp = create<State>((set, get) => ({
   intent: null,
   chat: [],
   sync: { state: LIVE ? 'syncing' : 'local', waiting: 0 },
+  refused: [],
   addChat: (...m) => set((s) => ({ chat: [...s.chat, ...m].slice(-80) })),
   patchChat: (id, p) => set((s) => ({ chat: s.chat.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
   clearChat: () => set({ chat: [] }),
   actor: () => {
     const user = get().data.staff.find((x) => x.id === get().userId);
-    return user ? { id: user.id, role: user.role, kind: 'staff', permissions: user.permissions } : null;
+    return user ? { id: user.id, role: user.role, kind: 'staff', permissions: user.permissions, letter: myLetter(get().data) } : null;
   },
   commit: (next) => {
     const before = get().data;
     if (next === before) return;
     set({ data: next });
-    const ops = diff(before, next, new Date().toISOString());
-    const by = get().userId ?? undefined;
-    saving = saving.then(() => saveOps(ops, LIVE, by)).then(onQueued).catch(() => get().toast(get().lang === 'sw' ? 'Simu haikuweza kuhifadhi. Futa nafasi kidogo.' : 'This phone could not save. Free some space and try again.', 'err'));
+    unsaved.push({ ops: diff(before, next, new Date().toISOString()), by: get().userId ?? undefined });
+    save();
   },
   act: (fn, ok, undo) => {
     const a = get().actor();
@@ -129,7 +146,7 @@ export const useApp = create<State>((set, get) => ({
     setTimeout(() => get().dismiss(t.id), tone === 'err' || undo ? 5000 : 3200);
   },
   dismiss: (id) => set((s) => ({ toasts: s.toasts.filter((x) => x.id !== id) })),
-  tick: () => set({ now: Date.now() }),
+  tick: () => { set({ now: Date.now() }); if (unsaved.length) save(); },
   clearIntent: () => set({ intent: null }),
 }));
 
@@ -154,7 +171,7 @@ export async function boot(): Promise<void> {
     const saved = safe(() => sessionStorage.getItem(SESSION), null);
     const user = data.staff.find((s) => s.id === saved && s.active);
     const screen = homeOf(user?.role);
-    useApp.setState({ data, phase: ready ? 'ready' : 'enrol', userId: user?.id ?? null, screen });
+    useApp.setState({ data, phase: ready ? 'ready' : 'enrol', userId: user?.id ?? null, screen, refused: (await getMeta<Refused[]>('refused')) ?? [] });
     nav.write(screen, 0, false);
     if (LIVE && ready) void import('./sync').then((m) => m.startSync());
   } catch {

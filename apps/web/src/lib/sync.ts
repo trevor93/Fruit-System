@@ -2,7 +2,7 @@
 // every 20 seconds, when the network returns and when the app is opened again.
 import { mergeRows, type Table } from '@fruit/shared';
 import { rpc } from './cloud';
-import { db, getMeta, setMeta, type StoredOp } from './db';
+import { db, getMeta, setMeta, type Refused, type StoredOp } from './db';
 import { setOnQueued, useApp, type SyncState } from './store';
 
 const BATCH = 400;
@@ -12,24 +12,33 @@ let again = false;
 
 const show = async (state: SyncState) => { const waiting = await db.ops.count(); useApp.setState({ sync: { state: state === 'synced' && waiting ? 'pending' : state, waiting } }); };
 
-/** Each change goes out as the person who made it; the server checks that person's rights. */
+/** Each change goes out as the person who made it, in the order things happened: a sale on credit after the customer it
+ *  belongs to. The server checks that person's rights. */
 async function push(me: string): Promise<boolean> {
   for (;;) {
-    const first = await db.ops.orderBy('n').first();
-    if (!first) return true;
-    const by = first.by ?? me;
-    const ops: StoredOp[] = [];
-    await db.ops.orderBy('n').limit(BATCH).each((o) => { if (ops.length === 0 || (o.by ?? me) === by) ops.push(o); });
+    const next = await db.ops.orderBy('n').limit(BATCH).toArray();
+    if (!next[0]) return true;
+    const by = next[0].by ?? me;
+    const turn = next.findIndex((o) => (o.by ?? me) !== by);
+    const ops: StoredOp[] = turn < 0 ? next : next.slice(0, turn);
     const r = await rpc(by, 'push_ops', { ops: ops.map(({ n: _n, by: _b, ...o }) => o) });
     if (!r.ok) {
       // Their pass has ended: their changes wait until they type their PIN with the network on.
       return false;
     }
-    const refused = (r.body.refused ?? []) as Array<{ op_id: string; reason: string }>;
-    if (refused.length) await setMeta('refused', [...((await getMeta<unknown[]>('refused')) ?? []), ...refused.map((x) => ({ ...x, op: ops.find((o) => o.op_id === x.op_id) }))].slice(-100));
-    await db.ops.bulkDelete(ops.map((o) => o.n as number));
+    const refused = ((r.body.refused ?? []) as Array<{ op_id: string; reason: string }>).flatMap((x) => { const op = ops.find((o) => o.op_id === x.op_id); return op ? [{ ...x, op }] : []; });
+    await db.transaction('rw', db.ops, db.meta, async () => {
+      if (refused.length) await setMeta('refused', [...((await getMeta<Refused[]>('refused')) ?? []), ...refused]);
+      await db.ops.bulkDelete(ops.map((o) => o.n as number));
+    });
+    if (refused.length) {
+      useApp.setState((s) => ({ refused: [...s.refused, ...refused] }));
+      useApp.getState().toast(useApp.getState().lang === 'sw' ? 'Seva imekataa mabadiliko. Angalia Taarifa.' : 'The server did not accept a change. See Alerts.', 'err');
+    }
   }
 }
+/** A row whose own change still waits here is left for later, and so is the place in the server's list: fetching on
+ *  would skip the other phone's version for good. */
 async function pull(me: string): Promise<boolean> {
   for (;;) {
     const since = (await getMeta<number>('cursor')) ?? 0;
@@ -40,6 +49,7 @@ async function pull(me: string): Promise<boolean> {
       const waiting = new Set((await db.ops.toArray()).map((o) => o.entity_id));
       await db.rows.bulkPut(rows.filter((x) => !waiting.has(x.payload.id)).map((x) => ({ k: `${x.entity}:${x.payload.id}`, e: x.entity, p: x.payload })));
       useApp.setState((s) => ({ data: mergeRows(s.data, rows, waiting) }));
+      if (rows.some((x) => waiting.has(x.payload.id))) return false;
     }
     await setMeta('cursor', Number(r.body.cursor ?? since));
     if (!r.body.more) return true;
@@ -60,6 +70,16 @@ export function flush(): Promise<void> {
   return running;
 }
 export const pullNow = flush;
+/** The refused changes, once more, after whatever was wrong has been put right. */
+export async function sendAgain(): Promise<void> {
+  await db.transaction('rw', db.ops, db.meta, async () => {
+    await db.ops.bulkAdd(((await getMeta<Refused[]>('refused')) ?? []).map(({ op: { n: _n, ...op } }) => op));
+    await setMeta('refused', []);
+  });
+  useApp.setState({ refused: [] });
+  await flush();
+}
+export async function clearRefused(): Promise<void> { await setMeta('refused', []); useApp.setState({ refused: [] }); }
 export function startSync(): void {
   void flush();
   if (started) return;

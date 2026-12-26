@@ -117,8 +117,11 @@ function money(d: FruitData, c: ToolCtx, p: Period): ToolResult {
   });
 }
 const findOrder = (d: FruitData, c: ToolCtx, code: string) => {
-  const n = code.replace(/\D/g, '');
-  const o = d.orders.find((x) => x.code.replace(/\D/g, '') === n);
+  const flat = (s: string) => s.toUpperCase().replace(/[^A-Z\d]/g, '');
+  // People say the number and leave the phone's letter out; two phones can share a number.
+  const same = d.orders.filter((x) => x.code.replace(/\D/g, '') === code.replace(/\D/g, ''));
+  const o = same.find((x) => flat(x.code) === flat(code)) ?? (same.length === 1 ? same[0] : undefined);
+  if (!o && same.length) throw new Ask(L(c, `Which one: ${same.map((x) => `${x.code}, ${d.customers.find((y) => y.id === x.customer_id)?.name ?? ''}`).join(' or ')}?`, `Ipi: ${same.map((x) => `${x.code}, ${d.customers.find((y) => y.id === x.customer_id)?.name ?? ''}`).join(' au ')}?`));
   if (!o || (c.actor.role === 'delivery' && o.rider_id !== c.actor.id)) throw new Ask(L(c, `I do not find order ${code}.`, `Simpati oda ${code}.`));
   return o;
 };
@@ -299,7 +302,9 @@ export const TOOLS: Record<string, Tool> = {
     const cs = d.cash_sessions.filter((x) => x.day === k && x.status === 'closed' && (!st || x.staff_id === st.id));
     if (!cs.length) { const m = dayMoney(d, k, st?.id ?? null); return say(d, L(c, `Not closed yet. The box should hold ${kes(m.cashSales + m.cashPayments - m.payouts)} plus the float.`, `Bado haijafungwa. Kasha liwe na ${kes(m.cashSales + m.cashPayments - m.payouts)} pamoja na chenji ya kuanzia.`)); }
     const v = sum(cs, (x) => x.variance_kes);
-    return say(d, L(c, `Expected ${kes(sum(cs, (x) => x.expected_cash_kes))}, counted ${kes(sum(cs, (x) => x.counted_cash_kes))}: ${v === 0 ? 'right' : `${v > 0 ? 'over' : 'short'} by ${kes(Math.abs(v))}`}.`, `Ilitarajiwa ${kes(sum(cs, (x) => x.expected_cash_kes))}, imehesabiwa ${kes(sum(cs, (x) => x.counted_cash_kes))}: ${v === 0 ? 'iko sawa' : `${v > 0 ? 'imezidi' : 'imepungua'} ${kes(Math.abs(v))}`}.`));
+    // A person who closed twice counted the same box twice: their last count stands, their differences add up.
+    const counted = sum([...new Map(cs.map((x) => [x.staff_id, x])).values()], (x) => x.counted_cash_kes);
+    return say(d, L(c, `Expected ${kes(counted - v)}, counted ${kes(counted)}: ${v === 0 ? 'right' : `${v > 0 ? 'over' : 'short'} by ${kes(Math.abs(v))}`}.`, `Ilitarajiwa ${kes(counted - v)}, imehesabiwa ${kes(counted)}: ${v === 0 ? 'iko sawa' : `${v > 0 ? 'imezidi' : 'imepungua'} ${kes(Math.abs(v))}`}.`));
   } },
   reconcile_list: { about: 'M-Pesa payments that are not matched, with a suggestion for each.', who: OWNER, schema: {}, run: (d, _a, c) => {
     const list = d.mpesa_txns.filter((t) => t.status === 'unmatched' || t.status === 'suspicious');

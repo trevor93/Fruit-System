@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Banknote, Building2, Bus, Camera, Droplets, HardHat, IdCard, Package, Phone, Plus, Scale, ShieldCheck, Slice, Snowflake, Trash2, Wallet, type LucideIcon } from 'lucide-react';
 import {
   COMPLIANCE_NAMES, creditors, DEFAULT_INTERVALS, deleteExpense, dueList, hhmm, kes, markCompliance, markRead, paySupplier, periodDays, recordExpense, report, saveCompliance, saveSupplier, sum, supplierBalances, ymd,
-  addDays, type ComplianceItem, type ComplianceKind, type ExpenseCategory, type PayMethod, type Supplier, type SupplierKind,
+  addDays, type ComplianceItem, type ComplianceKind, type ExpenseCategory, type PayMethod, type Supplier, type SupplierKind, type Table,
 } from '@fruit/shared';
 import { useApp, useDay, useUser } from '@/lib/store';
 import { dayText, pick, useT } from '@/i18n';
@@ -157,17 +157,30 @@ export function Leseni() {
 }
 
 /** Every alert that holds now, and what was sent before. */
+/** What a refused change was about, in the words of its own screen. */
+const WHAT: Partial<Record<Table, (t: ReturnType<typeof useT>) => string>> = {
+  sales: (t) => t.sales, sale_lines: (t) => t.sales, stock_moves: (t) => t.tab_stoo, batches: (t) => t.tab_stoo, stock_counts: (t) => t.count, purchases: (t) => t.nunua, purchase_lines: (t) => t.nunua, credit_ledger: (t) => t.tab_madeni,
+  customers: (t) => t.wateja, orders: (t) => t.oda, order_events: (t) => t.oda, cash_sessions: (t) => t.funga, expenses: (t) => t.matumizi, mpesa_txns: (t) => t.mpesa, staff: (t) => t.wafanyakazi, products: (t) => t.prices, price_items: (t) => t.prices,
+};
 export function Arifa() {
   const t = useT();
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const user = useUser();
-  const list = useAlerts();
+  const list = useAlerts().filter((a) => a.go !== 'arifa');
+  const refused = useApp((s) => s.refused);
   const lang = useApp((s) => s.lang);
   const old = data.notifications.slice(-40).reverse();
   return (
     <Page title={t.arifa} back right={old.some((n) => !n.read_at) ? <Btn tone="quiet" onClick={() => act((d, a) => markRead(d, a))}>{t.mark_read}</Btn> : undefined}>
-      {!list.length && !old.length && <Empty text={t.no_alerts} />}
+      {!!refused.length && (
+        <section className="mb-6">
+          <H2 className="!mt-0">{t.refused_title}</H2>
+          <List>{refused.map((r) => { const p = r.op.payload as { amount_kes?: number; name?: string; code?: string }; return <Row key={r.op_id} title={[WHAT[r.op.entity]?.(t) ?? t.a_change, p.name ?? p.code, p.amount_kes ? kes(p.amount_kes) : ''].filter(Boolean).join(' · ')} sub={[r.reason, data.staff.find((s) => s.id === r.op.by)?.name, `${dayText(lang, ymd(r.op.client_ts))} ${hhmm(r.op.client_ts)}`].filter(Boolean).join(' · ')} />; })}</List>
+          <div className="mt-3 grid grid-cols-2 gap-2"><Btn onClick={() => void import('@/lib/sync').then((m) => m.sendAgain())}>{t.send_again}</Btn><Btn tone="plain" onClick={() => void import('@/lib/sync').then((m) => m.clearRefused())}>{t.leave_out}</Btn></div>
+        </section>
+      )}
+      {!list.length && !old.length && !refused.length && <Empty text={t.no_alerts} />}
       {!!list.length && <List>{list.map((a) => <AlertRow key={a.key} a={a} />)}</List>}
       {!!old.length && user?.role === 'owner' && <><H2>{t.earlier}</H2><List>{old.map((n) => <Row key={n.id} title={<span className={n.read_at ? 'font-medium' : ''}>{n.title}</span>} sub={`${dayText(lang, ymd(n.created_at))} ${hhmm(n.created_at)}${n.body ? `. ${n.body}` : ''}`} />)}</List></>}
     </Page>

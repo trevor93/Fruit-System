@@ -39,6 +39,13 @@ export function soldBy(d: FruitData, until: number, staffId: string | null): num
 }
 export const expectedCash = (openingFloat: number, m: ReturnType<typeof dayMoney>): number => openingFloat + m.cashSales + m.cashPayments - m.payouts;
 
+/** What the box should hold now. After a first close, only what came in or went out since then is added to the change it
+ *  was left with, so each close has its own result and none hides an earlier one. */
+export function expectedNow(d: FruitData, day: string, staffId: string | null, openingFloat: number): number {
+  const before = sum(d.cash_sessions.filter((c) => c.day === day && c.staff_id === staffId && c.status === 'closed'), (c) => c.expected_cash_kes - c.opening_float_kes);
+  return expectedCash(openingFloat, dayMoney(d, day, staffId)) - before;
+}
+
 /** A shortage beyond tolerance, or three shortages in a person's last five closes. */
 export function gapAlert(history: Pick<CashSession, 'staff_id' | 'variance_kes'>[], tolerance = 100) {
   const last = history[history.length - 1];

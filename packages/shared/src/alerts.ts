@@ -2,7 +2,7 @@
 import { at, businessDay, daysBetween, kes, num, sum, units } from './money';
 import { named } from './catalogue';
 import { dueList } from './compliance';
-import { gapAlert } from './cash';
+import { expectedNow, gapAlert } from './cash';
 import { isOpen, pendingMpesa } from './engine';
 import { supplierBalances } from './ledger';
 import { velocity } from './plan';
@@ -57,6 +57,11 @@ export function alerts(d: FruitData, now: Date, lang: Lang, owner = true): Alert
     const lastClose = closes[closes.length - 1];
     const gap = lastClose && daysBetween(lastClose.day, today) <= 1 ? gapAlert(closes, b.settings.cash_tolerance_kes) : null;
     if (gap && lastClose) out.push({ key: `cash:${lastClose.id}`, severity: gap.level === 'alarm' ? 'alarm' : 'warn', title: L(`Cash short by ${kes(-gap.amount)}`, `Pesa pungufu ${kes(-gap.amount)}`), body: gap.reason === 'pattern' ? L('Short three times in the last five closes.', 'Pungufu mara tatu kati ya tano za mwisho.') : L('More than your tolerance at the last close.', 'Zaidi ya kiwango chako siku ilipofungwa.'), go: 'funga' });
+    for (const c of new Map(closes.filter((x) => daysBetween(x.day, today) <= 1).map((x) => [`${x.staff_id}:${x.day}`, x])).values()) {
+      const late = expectedNow(d, c.day, c.staff_id, 0);
+      const who = d.staff.find((s) => s.id === c.staff_id)?.name ?? '';
+      if (late > 0) out.push({ key: `late:${c.id}`, severity: 'warn', title: L(`${who} took ${kes(late)} cash after closing`, `${who} alipokea ${kes(late)} taslimu baada ya kufunga`), body: L('Nobody has counted it. Close the day again.', 'Hakuna aliyezihesabu. Funga siku tena.'), go: 'funga' });
+    }
     const old = d.mpesa_txns.filter((x) => (x.status === 'unmatched' || x.status === 'suspicious') && now.getTime() - Date.parse(x.created_at) > 3600_000);
     if (old.length) out.push({ key: `mpesa:${old.length}`, severity: old.some((x) => x.status === 'suspicious') ? 'alarm' : 'warn', title: L(`${num(old.length)} M-Pesa payments not matched`, `Malipo ${num(old.length)} ya M-Pesa hayajalinganishwa`), body: kes(sum(old, (x) => x.amount_kes)), go: 'mpesa' });
     for (const c of dueList(d.compliance_items, today).filter((x) => x.days_left <= 14)) {

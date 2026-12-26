@@ -5,6 +5,7 @@ import { canUser, type Action } from '@fruit/shared';
 import { useApp, useUser, type Screen } from '@/lib/store';
 import { useT } from '@/i18n';
 import { care } from '@/lib/care';
+import { DEMO } from '@/lib/env';
 import { BottomNav, FloatingStack, Header, More, useTabs } from '@/components/Chrome';
 import { Btn, Toasts } from '@/components/ui';
 import { Lock } from '@/features/Lock';
@@ -47,7 +48,8 @@ export function App() {
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
   useEffect(() => { const id = setInterval(tick, 20_000); return () => clearInterval(id); }, []);
   const shop = window.location.pathname.startsWith('/o/');
-  useEffect(() => { care.who(user && !shop && phase !== 'enrol' ? (user.role === 'owner' ? 'owner' : 'staff') : null); }, [user, shop, phase]);
+  // Never on the sample book: its PINs are public, and the pay button rings the client's real phone.
+  useEffect(() => { if (!DEMO) care.who(user && !shop && phase !== 'enrol' ? (user.role === 'owner' ? 'owner' : 'staff') : null); }, [user, shop, phase]);
   const body = shop ? <OrderPage /> : phase === 'opening' ? <Splash /> : phase === 'error' ? <Broken /> : phase === 'enrol' ? <Onboarding /> : user ? <Shell /> : <Lock />;
   return <>{body}<Toasts /></>;
 }

@@ -8,14 +8,15 @@ import { named } from './catalogue';
 import { nextDue } from './compliance';
 import { liveSales, orderMap } from './sales';
 import { dates, fifo, landedCosts, onHand, openBatches, priceFrom, productOnHand, unitMilli, type Draw, type Ripeness } from './stock';
-import { expectedCash, dayMoney } from './cash';
+import { dayMoney, expectedNow } from './cash';
 import {
   biz, type Batch, type Business, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Order,
   type OrderItem, type OrderStatus, type Pack, type PayMethod, type PriceItem, type Product, type Recipe, type Role, type Sale, type SaleLine, type Staff,
   type StockMove, type StockUnit, type Supplier, type SupplierRow, type Table,
 } from './types';
 
-export interface Actor { id: ID | null; role: Role; kind: 'staff' | 'assistant' | 'system'; permissions?: Staff['permissions']; now?: string }
+/** `letter`: the phone's own letter, which ends the order codes it gives. */
+export interface Actor { id: ID | null; role: Role; kind: 'staff' | 'assistant' | 'system'; permissions?: Staff['permissions']; now?: string; letter?: string }
 export class WriteError extends Error {
   constructor(public code: string, message: string, public extra?: number) { super(message); }
 }
@@ -137,7 +138,7 @@ export const lastSaleBy = (d: FruitData, staffId: ID | null): Sale | undefined =
 export interface BuyLineInput { product_id: ID; packs: number; pack: Pack; qty?: number | null; cost_kes?: number | null; ripeness?: Ripeness; grade?: string | null }
 export interface PurchaseInput {
   supplier_id?: ID | null; market?: string; lines: BuyLineInput[]; transport_kes?: number; fees_kes?: number; method: PayMethod;
-  /** Paid now, for a purchase on credit. */
+  /** Paid now, for a purchase on credit. From a seller: the cash that left the box for the fruit. */
   paid_kes?: number; from_box?: boolean; note?: string;
 }
 export function recordPurchase(d0: FruitData, a: Actor, i: PurchaseInput): { data: FruitData; purchase_id: ID } {
@@ -148,10 +149,13 @@ export function recordPurchase(d0: FruitData, a: Actor, i: PurchaseInput): { dat
   const total = sum(i.lines, (l) => l.cost_kes ?? 0);
   if (i.method === 'credit' && !i.supplier_id) fail('need_supplier', 'Buying on credit needs a supplier.');
   const paid = i.method === 'credit' ? Math.min(total, Math.max(0, i.paid_kes ?? 0)) : total;
+  const from_box = !!i.from_box && i.method !== 'mpesa';
+  const took = Math.round(i.paid_kes ?? 0);
+  if (!owner && from_box && took <= 0) fail('need_paid', 'How much cash did you take from the box for the fruit?');
   const day = businessDay(now(a), biz(d0).business_day_start);
   const p = {
     ...base(a), supplier_id: i.supplier_id ?? null, bought_at: now(a), market: i.market ?? '', transport_kes: Math.round(i.transport_kes ?? 0), fees_kes: Math.round(i.fees_kes ?? 0),
-    paid_kes: owner ? paid : 0, method: i.method, note: i.note ?? '', staff_id: a.id, priced, from_box: !!i.from_box, deleted_at: null,
+    paid_kes: owner ? paid : from_box ? took : 0, method: i.method, note: i.note ?? '', staff_id: a.id, priced, from_box, deleted_at: null,
   };
   let d = add(d0, 'purchases', p);
   const landed = landedCosts(i.lines.map((l) => ({ cost_kes: l.cost_kes ?? 0 })), p.transport_kes + p.fees_kes);
@@ -168,7 +172,7 @@ export function recordPurchase(d0: FruitData, a: Actor, i: PurchaseInput): { dat
     };
     d = add(add(d, 'purchase_lines', line), 'batches', batch);
   });
-  if (priced && i.method === 'credit') d = supplierCharge(d, a, i.supplier_id as ID, p.id, total, paid, !!i.from_box);
+  if (priced && i.method === 'credit') d = supplierCharge(d, a, i.supplier_id as ID, p.id, total, paid, from_box);
   return { data: d, purchase_id: p.id };
 }
 const supplierRow = (a: Actor, supplier_id: ID, type: SupplierRow['type'], amount_kes: number, x: Partial<SupplierRow> = {}): SupplierRow => ({ ...base(a), supplier_id, type, amount_kes, purchase_id: null, method: null, mpesa_txn_id: null, from_box: false, note: null, created_by: a.id, ...x });
@@ -204,7 +208,8 @@ export function pricePurchase(d0: FruitData, a: Actor, purchase_id: ID, costs: R
   for (const l of d0.purchase_lines.filter((y) => y.purchase_id === p.id)) d = patch(d, 'purchase_lines', l.id, { cost_kes: whole(costs[l.id] ?? 0, 'The price') });
   const total = sum(d.purchase_lines.filter((y) => y.purchase_id === p.id), (l) => l.cost_kes);
   const method = x.method ?? p.method;
-  const paid = method === 'credit' ? Math.min(total, x.paid_kes ?? 0) : total;
+  // Cash a seller took from the box stays as they said it: that is what the cash check counted.
+  const paid = method === 'credit' ? Math.min(total, x.paid_kes ?? 0) : p.from_box && p.paid_kes > 0 ? p.paid_kes : total;
   d = patch(d, 'purchases', p.id, { priced: true, paid_kes: paid, method, transport_kes: x.transport_kes ?? p.transport_kes, fees_kes: x.fees_kes ?? p.fees_kes });
   if (method === 'credit' && p.supplier_id) d = supplierCharge(d, a, p.supplier_id, p.id, total, paid, p.from_box);
   return audit(recost(d, p.id), a, 'price', 'purchases', p.id, { total });
@@ -308,20 +313,21 @@ export function recordCount(d0: FruitData, a: Actor, lines: CountLine[], note = 
 }
 
 // ── Closing the day ────────────────────────────────────────────────────────────────────────────────────────────────
+/** A person may close more than once a day: each close checks what came in since the one before it. */
 export interface CloseInput { opening_float: number; counted_cash: number; counts: CountLine[]; cups?: Array<{ product_id: ID; qty: number; as: 'spoil' | 'own_use' }>; note?: string }
 export function closeDay(d0: FruitData, a: Actor, i: CloseInput): { data: FruitData; session_id: ID; variance: number; missing_units: number; missing_kes: number | null } {
   need(a, 'close_own');
   const day = businessDay(now(a), biz(d0).business_day_start);
-  if (d0.cash_sessions.some((s) => s.day === day && s.staff_id === a.id && s.status === 'closed')) fail('already', 'You already closed today.');
   let d = d0;
   for (const c of i.cups ?? []) if (c.qty > 0) d = recordSpoilage(d, a, { product_id: c.product_id, qty: c.qty, reason: 'unsold', kind: c.as }).data;
   const count = i.counts.length ? recordCount(d, a, i.counts, i.note) : null;
   if (count) d = count.data;
   const m = dayMoney(d, day, a.id);
-  const expected = expectedCash(Math.round(i.opening_float), m);
+  const earlier = d.cash_sessions.filter((s) => s.day === day && s.staff_id === a.id && s.status === 'closed');
+  const expected = expectedNow(d, day, a.id, Math.round(i.opening_float));
   const s = {
     ...base(a), staff_id: a.id, day, opened_at: now(a), opening_float_kes: Math.round(i.opening_float), expected_cash_kes: expected, counted_cash_kes: Math.round(i.counted_cash),
-    mpesa_kes: m.mpesa + m.mpesaPayments, credit_kes: m.credit, variance_kes: Math.round(i.counted_cash) - expected, status: 'closed' as const, closed_at: now(a), note: i.note ?? null,
+    mpesa_kes: m.mpesa + m.mpesaPayments - sum(earlier, (s) => s.mpesa_kes), credit_kes: m.credit - sum(earlier, (s) => s.credit_kes), variance_kes: Math.round(i.counted_cash) - expected, status: 'closed' as const, closed_at: now(a), note: i.note ?? null,
   };
   return { data: add(d, 'cash_sessions', s), session_id: s.id, variance: s.variance_kes, missing_units: count?.missing_units ?? 0, missing_kes: count ? count.missing_kes : 0 };
 }
@@ -365,7 +371,16 @@ export interface OrderInput {
   customer_id: ID; items: Array<{ price_item_id?: ID | null; label?: string; qty: number; price_kes?: number; units?: OrderItem['units'] }>; scheduled_for: string; window: string; pickup: boolean;
   fee_kes?: number; address_text?: string; landmark?: string; placed_via: Order['placed_via']; note?: string; rider_id?: ID | null; pay?: 'pay_on_delivery' | 'on_credit' | 'unpaid';
 }
-export const nextOrderCode = (orders: Pick<Order, 'code'>[]): string => `TM-${Math.max(1000, ...orders.map((o) => Number(o.code.replace(/\D/g, '')) || 0)) + 1}`;
+/** Two phones without a network reach the same number, so each ends its codes with its own letter. */
+export const nextOrderCode = (orders: Pick<Order, 'code'>[], letter = ''): string => `TM-${Math.max(1000, ...orders.map((o) => Number(o.code.replace(/\D/g, '')) || 0)) + 1}${letter}`;
+/** A letter no order carries yet. I and O are left out: they read as 1 and 0.
+ *  shortcut: two new phones can draw the same letter before either has seen the other's order (1 in 24); the server hands letters out once enrolment is built. */
+export function phoneLetter(orders: Pick<Order, 'code'>[], random = Math.random): string {
+  const all = [...'ABCDEFGHJKLMNPQRSTUVWXYZ'];
+  const free = all.filter((l) => !orders.some((o) => o.code.endsWith(l)));
+  const from = free.length ? free : all;
+  return from[Math.floor(random() * from.length)] as string;
+}
 export function orderItems(d: FruitData, items: OrderInput['items']): OrderItem[] {
   return items.map((i) => {
     const pi = i.price_item_id ? find(d, 'price_items', i.price_item_id, 'That item') : null;
@@ -387,7 +402,7 @@ export function createOrder(d: FruitData, a: Actor, i: OrderInput): { data: Frui
   const items = orderItems(d, i.items);
   const fee = i.pickup ? 0 : Math.max(0, Math.round(i.fee_kes ?? 0));
   const order: Order = {
-    ...base(a), code: nextOrderCode(d.orders), customer_id: c.id, items, total_kes: sum(items, (x) => x.qty * x.price_kes) + fee, fee_kes: fee, scheduled_for: i.scheduled_for, window: i.window, pickup: i.pickup,
+    ...base(a), code: nextOrderCode(d.orders, a.letter), customer_id: c.id, items, total_kes: sum(items, (x) => x.qty * x.price_kes) + fee, fee_kes: fee, scheduled_for: i.scheduled_for, window: i.window, pickup: i.pickup,
     address_text: i.address_text ?? c.location_text, landmark: i.landmark ?? c.landmark, status: 'new', payment_status: i.pay ?? (i.pickup ? 'unpaid' : 'pay_on_delivery'), method: null, mpesa_txn_id: null,
     rider_id: i.rider_id ?? null, placed_via: i.placed_via, note: i.note ?? null, delivered_at: null,
   };

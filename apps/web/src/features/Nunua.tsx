@@ -43,11 +43,13 @@ export function Nunua() {
   const landed = landedCosts(lines.map((l) => ({ cost_kes: numOf(l.cost) })), numOf(transport) + numOf(fees));
   const owed = supplierBalances(data.supplier_ledger);
   const unitsOf = (l: Line, p: Product): number | null => (numOf(l.qty) ? (p.stock_unit === 'gram' ? Math.round(Number(l.qty) * 1000) : numOf(l.qty)) : l.pack === 'piece' ? l.packs : ((x) => (x ? x * l.packs : null))(lastPackSize(data, p.id, l.pack) ?? p.pieces_per_crate_hint));
-  const ready = lines.length > 0 && lines.every((l) => unitsOf(l, data.products.find((p) => p.id === l.product_id)!)) && (!owner || lines.every((l) => numOf(l.cost) > 0));
+  // A seller does not price the fruit, but says what left the box, or the box looks short when they close.
+  const took = !owner && box && method !== 'mpesa';
+  const ready = lines.length > 0 && (!took || numOf(paid) > 0) && lines.every((l) => unitsOf(l, data.products.find((p) => p.id === l.product_id)!)) && (!owner || lines.every((l) => numOf(l.cost) > 0));
 
   const save = () => {
     const ok = act((d, a) => recordPurchase(d, a, {
-      supplier_id: supplier, method, transport_kes: numOf(transport), fees_kes: numOf(fees), from_box: box, paid_kes: method === 'credit' ? numOf(paid) : undefined,
+      supplier_id: supplier, method, transport_kes: numOf(transport), fees_kes: numOf(fees), from_box: box, paid_kes: method === 'credit' || took ? numOf(paid) : undefined,
       lines: lines.map((l) => { const p = d.products.find((x) => x.id === l.product_id)!; return { product_id: l.product_id, packs: l.packs, pack: l.pack, qty: l.qty ? unitsOf(l, p) : null, cost_kes: numOf(l.cost), ripeness: l.ripeness, grade: l.grade || null }; }),
     }).data, t.bought_ok);
     if (ok) { setLines([]); setTransport(''); setFees(''); setPaid(''); go('stoo'); }
@@ -107,6 +109,7 @@ export function Nunua() {
           <Segmented label={t.how_paid} value={method} onChange={setMethod} options={[{ value: 'cash', label: t.cash, icon: <Banknote size={18} /> }, { value: 'mpesa', label: t.mpesa, icon: <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span> }, ...(supplier ? [{ value: 'credit' as const, label: t.credit, icon: <HandCoins size={18} /> }] : [])]} />
           {method === 'credit' && owner && <Field label={t.paid_now} hint={(owed.get(supplier ?? '') ?? 0) > 0 ? t.you_owe(kes(owed.get(supplier ?? '') ?? 0)) : undefined}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh 0" value={paid} onChange={(e) => setPaid(e.target.value)} /></Field>}
           {method !== 'mpesa' && <Switch on={box} onChange={setBox} label={t.from_box} sub={t.from_box_hint} />}
+          {took && <Field label={t.box_took} hint={t.box_took_hint}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={paid} onChange={(e) => setPaid(e.target.value)} data-testid="box-took" /></Field>}
           <Btn big disabled={!ready} onClick={save} className="w-full">{owner ? `${t.save_purchase} · ${kes(goods + numOf(transport) + numOf(fees))}` : t.save_purchase}</Btn>
           {!owner && <p className="text-s14 text-dim">{t.owner_adds_price}</p>}
         </div>
@@ -145,11 +148,12 @@ function PriceSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const act = useApp((s) => s.act);
   const lines = data.purchase_lines.filter((l) => l.purchase_id === id);
   const p = data.purchases.find((x) => x.id === id)!;
-  const [v, setV] = useState<Record<string, string>>({});
+  const [v, setV] = useState<Record<string, string>>(() => (lines.length === 1 && p.paid_kes ? { [lines[0]!.id]: String(p.paid_kes) } : {}));
   const [transport, setTransport] = useState(String(p.transport_kes || ''));
   return (
     <Sheet open onClose={onClose} title={t.add_price} footer={<Btn big className="w-full" disabled={!lines.every((l) => numOf(v[l.id] ?? '') > 0)} onClick={() => { if (act((d, a) => pricePurchase(d, a, id, Object.fromEntries(lines.map((l) => [l.id, numOf(v[l.id] ?? '')])), { transport_kes: numOf(transport) }), t.saved)) onClose(); }}>{t.save}</Btn>}>
       <div className="grid gap-3">
+        {p.from_box && p.paid_kes > 0 && <p className="text-s16">{t.seller_took(data.staff.find((s) => s.id === p.staff_id)?.name ?? '', kes(p.paid_kes))}</p>}
         {lines.map((l) => <Field key={l.id} label={`${pick(lang, data.products.find((x) => x.id === l.product_id))}, ${packText(l.packs, l.pack, lang)}`}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={v[l.id] ?? ''} onChange={(e) => setV({ ...v, [l.id]: e.target.value })} /></Field>)}
         <Field label={t.transport}><input className={cx(inputCls, 'num')} inputMode="numeric" value={transport} onChange={(e) => setTransport(e.target.value)} /></Field>
       </div>

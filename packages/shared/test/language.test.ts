@@ -66,6 +66,7 @@ describe('the 25 utterances (9.4), as tool calls', () => {
     expect(call('Mama Achieng paid 1000 by M-Pesa')).toMatchObject({ tool: 'record_payment', args: { customer: 'Mama Achieng', amount_kes: 1000, method: 'mpesa' } });
     expect(call('Close the day').tool).toBe('start_close');
     expect(call('Who owes me more than 500?')).toMatchObject({ tool: 'list_debtors', args: { min_kes: 500 } });
+    expect(call('Order TM-1042K packed')).toMatchObject({ tool: 'update_order', args: { code: 'TM-1042K', status: 'packed' } });
     expect(call('Order TM-1042 delivered and paid cash')).toMatchObject({ tool: 'update_order', args: { code: 'TM-1042', status: 'delivered', paid: true, method: 'cash' } });
   });
 });
