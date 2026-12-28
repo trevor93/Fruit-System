@@ -608,7 +608,7 @@ export function saveRecipe(d: FruitData, a: Actor, price_item_id: ID, lines: Rec
   return save(d, a, 'recipes', { id: old?.id, price_item_id, lines: lines.filter((l) => l.qty > 0) }, { price_item_id, lines: [] }).data;
 }
 /** A phone in the book's one form. A number too short to call is refused: it is found out only when someone needs it. */
-const phoned = <T extends { phone?: string }>(x: T): T => {
+export const phoned = <T extends { phone?: string }>(x: T): T => {
   if (x.phone === undefined) return x;
   const phone = tidyPhone(x.phone);
   if (phone && phone.replace(/\D/g, '').length < 9) fail('bad_phone', 'That phone number is not complete. Write it like 0712 345 678.', 'Nambari hiyo ya simu haijakamilika. Iandike kama 0712 345 678.');
@@ -772,7 +772,7 @@ function steps(d: FruitData, a: Actor, from: string): Step[] {
     if (done.length === 1) { if (e.status === 'new' && o.placed_via !== 'order_page') step(e.at, e.by_staff_id, [`order ${o.code}`, `oda ${o.code}`], () => setOrderStatus(d, { ...a, role: 'owner' }, id, 'cancelled', 'undo')); continue; }
     const before = ([...done.slice(0, -1)].reverse().find((x) => x.status !== 'paid')?.status as OrderStatus | undefined) ?? 'new';
     const did: Named = e.status === 'paid' ? ['paid', 'imelipwa'] : STATUS_NAMES[e.status];
-    step(e.at, e.by_staff_id, [`order ${o.code}, ${did[0]}`, `oda ${o.code}, ${did[1]}`], () => undoOrderStep(d, a, o, e.status, before));
+    step(e.at, e.by_staff_id, [`marking order ${o.code} as ${did[0]}`, `kuandika oda ${o.code} kuwa ${did[1]}`], () => undoOrderStep(d, a, o, e.status, before));
   }
   const taken = new Set(d.audit_log.filter((x) => x.action === 'undo').map((x) => (x.diff as { of?: ID } | null)?.of));
   for (const x of new_(d.audit_log)) {

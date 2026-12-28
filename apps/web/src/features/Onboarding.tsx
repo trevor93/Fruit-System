@@ -3,7 +3,7 @@
 // purchase, first sale) is a short list on Today. On the live site the phone first joins with Naim's one-time code.
 import { useState } from 'react';
 import { Check, ChevronLeft } from 'lucide-react';
-import { CATALOGUE, emptyData, startBook, wordsOf, WriteError, type BrandKey, type Business, type ItemKind, type StartPrice } from '@fruit/shared';
+import { CATALOGUE, emptyData, phoned, startBook, wordsOf, WriteError, type BrandKey, type Business, type ItemKind, type StartPrice } from '@fruit/shared';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
@@ -95,7 +95,11 @@ export function Onboarding() {
         </form>
       )}
       {step === 'you' && (
-        <form className="grid gap-4 pb-6" onSubmit={(e) => { e.preventDefault(); next(); }}>
+        <form className="grid gap-4 pb-6" onSubmit={(e) => {
+          e.preventDefault();
+          // Said here, not four steps later when the book is written.
+          try { phoned({ phone: f.phone }); next(); } catch (x) { toast(wordsOf(x, lang), 'err'); }
+        }}>
           <Head title={t.ob_you_title} text={t.ob_you_text} />
           <Field label={t.ob_business}><input className={inputCls} value={f.business} onChange={(e) => setF({ ...f, business: e.target.value })} required minLength={2} maxLength={60} /></Field>
           <div className="grid grid-cols-2 gap-3">
