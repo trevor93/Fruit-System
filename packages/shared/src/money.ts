@@ -15,6 +15,8 @@ export function weight(g: number): string {
 }
 /** Stock units for people: pieces as a number, grams as a weight. */
 export const units = (n: number, unit: 'piece' | 'gram'): string => (unit === 'gram' ? weight(n) : num(n));
+/** A price per stock unit × 1000, for people: "KSh 30 each", or "KSh 480 a kilo" (a thousandth per gram is a shilling per kilo). */
+export const unitPrice = (milli: number, unit: 'piece' | 'gram', sw = false): string => (unit === 'gram' ? `${kes(milli)} ${sw ? 'kwa kilo' : 'a kilo'}` : `${kes(milli / 1000)} ${sw ? 'moja' : 'each'}`);
 
 export const uid = (): string => globalThis.crypto.randomUUID();
 

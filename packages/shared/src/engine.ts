@@ -1,6 +1,6 @@
 // Every write, as a pure function: (data, actor, input) → new data. The screens, the offline assistant and the MCP
 // server call the same functions, so a sale is a sale wherever it was made. Corrections are new rows, never edits.
-import { businessDay, kes, round5, sum, uid, units as showUnits } from './money';
+import { businessDay, kes, round5, sum, uid, unitPrice, units as showUnits } from './money';
 import { can, canUndo, canUser, type Action } from './permissions';
 import { balances, creditCheck, paymentCheck, supplierBalances } from './ledger';
 import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './mpesa';
@@ -252,7 +252,7 @@ export function markDown(d: FruitData, a: Actor, batch_id: ID, unit_milli: numbe
   const b = find(d, 'batches', batch_id, 'The batch');
   if (unit_milli !== null) {
     if (!(unit_milli > 0)) fail('bad_number', 'Type a price.');
-    if (unit_milli < (b.unit_cost_kes_milli ?? 0) && !belowCostOk) fail('below_cost', `This is below what it cost you (${kes((b.unit_cost_kes_milli ?? 0) / 1000)} each).`);
+    if (unit_milli < (b.unit_cost_kes_milli ?? 0) && !belowCostOk) fail('below_cost', `This is below what it cost you (${unitPrice(b.unit_cost_kes_milli ?? 0, find(d, 'products', b.product_id, 'The fruit').stock_unit)}).`);
   }
   return audit(patch(d, 'batches', b.id, { markdown_unit_kes_milli: unit_milli === null ? null : Math.round(unit_milli) }), a, 'markdown', 'batches', b.id, { unit_milli });
 }

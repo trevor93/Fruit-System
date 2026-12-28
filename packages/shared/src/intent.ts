@@ -173,7 +173,8 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   if (/(punguza bei|mark ?down|(reduce|lower|cut) the price)/.test(t)) {
     const pr = productIn(t, vocab);
     const [a, b] = nums.length >= 2 ? [nums[nums.length - 2] as NumHit, last as NumHit] : [null, last];
-    return call('mark_down', { product: pr ?? '', qty: a?.value ?? 1, price_kes: b?.value ?? 0, ...(/\bjana\b|yesterday/.test(t) ? { from_day: addDays(businessDay(now), -1) } : {}) });
+    const part = /\b(nusu|half)( a)? kilo/.test(t) ? 0.5 : /\b(robo|quarter)( of)?( a)? kilo/.test(t) ? 0.25 : 1;
+    return call('mark_down', { product: pr ?? '', qty: a?.value ?? part, price_kes: b?.value ?? 0, ...(/\bjana\b|yesterday/.test(t) ? { from_day: addDays(businessDay(now), -1) } : {}) });
   }
   if (/(weka|badilisha|set|change)\s+(the\s+)?(bei|price)/.test(t) && last) {
     const i = parseItems(t.slice(0, t.length).split(/\s+/).join(' '), vocab)[0];

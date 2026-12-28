@@ -6,8 +6,8 @@ import { alerts } from '../src/alerts';
 import { report, exportAll } from '../src/reports';
 import { parseIntent } from '../src/intent';
 import { runTool, vocabOf, type ToolCtx } from '../src/tools';
-import { productOnHand, onHand } from '../src/stock';
-import { recordSale } from '../src/engine';
+import { openBatches, priceFrom, productOnHand, onHand } from '../src/stock';
+import { markDown, recordSale } from '../src/engine';
 import { emptyData, type FruitData } from '../src/types';
 import { addDays, businessDay } from '../src/money';
 import { debtors } from '../src/ledger';
@@ -66,6 +66,42 @@ describe('the utterances run against the book', () => {
     expect(say('Nimenunua kreti tano za embe kwa elfu kumi').confirm).toBeTruthy();
     const b = say('Punguza bei ya ndizi za jana ziwe tano kwa ishirini');
     expect(b.confirm).toContain('below cost');
+  });
+  it('speaks and saves prices by the kilo for fruit kept by weight, and by the piece for the rest', () => {
+    const now = new Date('2026-12-28T08:00:00.000Z');
+    const book = makeDemo(now);
+    const c = (lang: 'en' | 'sw', x: Partial<ToolCtx> = {}): ToolCtx => ({ ...ctx('owner', x), lang, now, actor: { ...ctx().actor, id: book.staff.find((s) => s.role === 'owner')!.id } });
+    const go = (s: string, x: ToolCtx, data = book) => { const p = parseIntent(s, { now, vocab: vocabOf(data) }); return runTool(data, p.call.tool, p.call.args, x); };
+    const tile = book.price_items.find((i) => book.products.find((p) => p.id === i.product_id)?.key === 'grapes')!;
+    const row = (r: ReturnType<typeof go>, label: string) => (r.card as { rows: Array<{ label: string; sub?: string; value?: string }> }).rows.find((x) => x.label === label);
+    const kilo = (data: FruitData) => priceFrom(tile, openBatches(data, tile.product_id!)[0]!);
+    // The advice, in both languages; never "KSh 0 each".
+    expect(row(runTool(book, 'get_sell_today', {}, c('en')), 'Grapes')?.sub).toBe('2 days left, mark down to KSh 480 a kilo');
+    expect(row(runTool(book, 'get_sell_today', {}, c('sw')), 'Zabibu')?.sub).toBe('siku 2, punguza hadi KSh 480 kwa kilo');
+    for (const lang of ['en', 'sw'] as const) for (const x of (runTool(book, 'get_sell_today', {}, c(lang)).card as { rows: Array<{ sub?: string }> }).rows) expect(x.sub).not.toMatch(/KSh 0/);
+    // Taking the advice makes it the price of a kilo at the till.
+    expect(kilo(book)).toBe(600);
+    for (const s of ['Mark down the grapes to 480', 'Mark down the grapes to 480 a kilo', 'Mark down the grapes to 1 kilo for 480', 'Mark down the grapes to half a kilo for 240']) expect(kilo(go(s, c('en')).data), s).toBe(480);
+    for (const s of ['Punguza bei ya zabibu iwe mia nne themanini', 'Punguza bei ya zabibu iwe kilo moja kwa mia nne themanini', 'Punguza bei ya zabibu iwe nusu kilo kwa mia mbili arobaini']) expect(kilo(go(s, c('sw')).data), s).toBe(480);
+    expect(go('Mark down the grapes to 480', c('en')).text).toBe('Marked down: 4.13 kg of grapes now sell at 1 kg for KSh 480.');
+    expect(go('Punguza bei ya zabibu iwe mia nne themanini', c('sw')).text).toBe('Bei imepunguzwa: Zabibu 4.13 kg sasa ni 1 kg kwa KSh 480.');
+    // Below cost asks first, with the cost of a kilo.
+    expect(go('Mark down the grapes to 100', c('en')).confirm).toBe('That is below cost (KSh 447 a kilo). Mark the grapes down to 1 kg for KSh 100?');
+    expect(go('Punguza bei ya zabibu iwe mia moja', c('sw')).confirm).toBe('Hiyo ni chini ya gharama (KSh 447 kwa kilo). Nipunguze zabibu ziwe 1 kg kwa KSh 100?');
+    expect(() => markDown(book, c('en').actor, openBatches(book, tile.product_id!)[0]!.id, 100)).toThrow('KSh 447 a kilo');
+    // Buying and counting a crate.
+    const buy = go('Bought 2 crates of grapes for 4000', c('en'));
+    expect(row(buy, 'Grapes')?.value).toMatch(/^KSh [1-9]\d+ a kilo$/);
+    expect(row(go('Nimenunua kreti mbili za zabibu kwa elfu nne', c('sw')), 'Zabibu')?.value).toMatch(/^KSh [1-9]\d+ kwa kilo$/);
+    expect(runTool(buy.data, 'count_received', { product: 'grapes', counted: 10_000 }, c('en')).text).toBe('Counted: 10 kg of grapes, KSh 400 a kilo.');
+    expect(runTool(buy.data, 'count_received', { product: 'grapes', counted: 10_000 }, c('sw')).text).toBe('Zimehesabiwa: Zabibu 10 kg, KSh 400 kwa kilo.');
+    // Fruit by the piece reads as before.
+    const m = go('Bought 2 crates of mangoes for 4000', c('en'));
+    expect(row(m, 'Mango')?.value).toMatch(/^KSh \d+ each$/);
+    expect(runTool(m.data, 'count_received', { product: 'mango', counted: 200 }, c('en')).text).toBe('Counted: 200 mangoes, KSh 20 each.');
+    expect(runTool(m.data, 'count_received', { product: 'mango', counted: 200 }, c('sw')).text).toBe('Zimehesabiwa: Embe 200, moja KSh 20.');
+    expect(go('Mark down the mangoes to 2 for 40', c('en', { confirmed: true })).text).toMatch(/^Marked down: \d+ mangoes now sell at 2 for KSh 40\.$/);
+    expect(go('Mark down the mangoes to 5 for 10', c('en')).confirm).toMatch(/^That is below cost \(KSh \d+ each\)\. Mark the mangoes down to 5 for KSh 10\?$/);
   });
   it('answers questions with a card and orders an office platter', () => {
     for (const q of ['Leo tumeuza pesa ngapi?', 'Kesho ninunue nini?', 'Tunda gani linaleta faida zaidi wiki hii?', 'Nani hajalipa oda?', 'Nani ananidai zaidi ya mia tano?', 'Upotevu wa wiki hii?', 'How much did we sell yesterday?']) expect(say(q), q).toMatchObject({ ok: true, card: expect.anything() });
