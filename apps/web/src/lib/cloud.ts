@@ -1,6 +1,7 @@
 // Talking to the business's server on the live site: joining a phone, PIN sign-in, the assistant, M-Pesa prompts. Plain
 // fetch to Supabase and to this site's own functions. Every function says what went wrong in words; none throws.
 import type { Lang } from '@fruit/shared';
+import { care } from './care';
 import type { ChatMsg } from './chat';
 import { db, getMeta, setMeta } from './db';
 import { SUPABASE_KEY, SUPABASE_URL } from './env';
@@ -10,9 +11,12 @@ import { useApp } from './store';
 interface Session { access: string; refresh: string; exp: number }
 interface Reply { ok: boolean; status: number; body: Record<string, unknown> }
 const L = (en: string, sw: string) => (useApp.getState().lang === 'sw' ? sw : en);
-const offline = () => L('No network. Try again when the phone is online.', 'Hakuna mtandao. Jaribu tena simu ikiwa mtandaoni.');
+// while the database is switched off (D56) nothing goes to it: the same as a day without a network
+const dbOn = () => care.services().db;
+const offline = () => !dbOn() ? L('The database is switched off for now.', 'Hifadhidata imezimwa kwa sasa.') : L('No network. Try again when the phone is online.', 'Hakuna mtandao. Jaribu tena simu ikiwa mtandaoni.');
 
 async function call(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Reply> {
+  if (!dbOn()) return { ok: false, status: 0, body: {} };
   try {
     const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(25_000) });
     return { ok: r.ok, status: r.status, body: (await r.json().catch(() => ({}))) as Record<string, unknown> };

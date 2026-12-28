@@ -10,6 +10,7 @@ import { answer, send, setSpeaking } from '@/lib/assistant';
 import { canListen, hush, listen } from '@/lib/voice';
 import { haptic } from '@/lib/feedback';
 import { useBar } from '@/lib/bar';
+import { care, useAgentOn } from '@/lib/care';
 import { LIVE } from '@/lib/env';
 import { Sticker } from '@/brand/stickers';
 import { ChatCard } from '@/components/ChatCard';
@@ -102,13 +103,22 @@ function Composer({ start }: { start?: boolean }) {
     </form>
   );
 }
+/** Switched off by Naim (D56): why, in place of the conversation. */
+const Off = () => <div ref={care.paused} />;
+
 /** The conversation inside the floating button's sheet. */
-export function ChatPanel() {
+export const ChatPanel = () => (useAgentOn() ? <SheetTalk /> : <Off />);
+function SheetTalk() {
   useOpening();
   return <div className="flex flex-col gap-3"><div className="max-h-[52dvh] min-h-[30dvh] overflow-y-auto"><Messages /></div><Composer /></div>;
 }
 
 export function Msaidizi() {
+  const t = useT();
+  return useAgentOn() ? <Conversation /> : <Page title={t.hermes}><Off /></Page>;
+}
+
+function Conversation() {
   const t = useT();
   const intent = useApp((s) => s.intent);
   const clearIntent = useApp((s) => s.clearIntent);

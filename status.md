@@ -61,6 +61,8 @@ Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
 3. From the founder: the go for the database, with the Supabase connector switched to `naim-local`; `app.naim.fruit` in the Firebase project `naim-apps`; the original logo file (the picture given touches both edges and is 640 px wide, too small for print).
 
 ## Handoff note (2–4 lines, overwritten at the end of every session)
+28 Dec 2026, later: the founder's switches (D56), all on today. Evidence: `npm run check` → PASS shared, functions, lint, test (326 passed), rls, build, demo; company repo `scripts/test-app-lock-browser.mjs --part switches --app fruit=…/dist-demo` → 23 PASS at 390, 360 and 1366 px. Not tested: the database switch against a real database, because there is none yet (D26). Rollback: branch `backup/before-service-switches`.
+
 28 Dec 2026, whole-app check (the founder: "fix any other problem that you'll find"). Backup branch `backup/before-full-check-2026-12-28` (= 63dcae5). Done so far, each with tests that fail on the old code:
 - Amounts told to the Fruit Agent (D41). 70 sentences tried on the old code, the wrong ones listed in `packages/shared/test/amounts.test.ts`; 80 ordinary sentences compared before and after as owner and seller → only the wording meant to change did. `npm run check` → PASS shared, functions, lint, test (163 passed), rls (no migrations yet), build, demo.
 - Undo (D42): every kind of action is done, undone and compared with the book before, figure by figure (31 tests), in `packages/shared/test/undo.test.ts`; most failed on the old code. The Undo button now follows every action that can be taken back.

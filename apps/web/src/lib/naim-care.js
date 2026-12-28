@@ -7,13 +7,21 @@
 //   care.hold(true | false)              step aside for something that may not wait (an alarm that rings), then come back
 //   care.place(element | null)           where the line about a payment goes; without it, the top of the page
 //
+// What the app runs on (28 Dec 2026): the founder switches a client's AI subscription, database or VPS off in NAIM COMMAND
+// → Client apps, and on again when it is paid. The app keeps working; what needs that service stops.
+//   care.services()                      { ai, db, vps }: true unless switched off; the same object until one changes
+//   care.agent()                         may the assistant answer? It needs the AI subscription and the VPS
+//   care.subscribe(fn)                   called when a switch changes; returns the function that stops it
+//   care.paused(element)                 shows there why the assistant is off (made to be a React ref)
+//   care.why()                           the same in one sentence, for a message or a voice
+//
 // The portal decides everything (GET, POST /api/app/care; it knows the app by its web address) and an app that is not
 // switched on in NAIM COMMAND hears "open" and shows nothing. The app keeps running behind the locked screen and nothing
 // it stored is touched. No answer from the portal means open; only a phone without internet keeps the lock it last saw,
-// for a day at most.
+// for a day at most. The switches keep what was last heard: no answer changes nothing.
 const PORTAL = 'https://client-contract-agreement.netlify.app/api/app/care'
 const HELP = '254751772123' // Naim Automation Systems on WhatsApp
-const KEPT = 'naim-care', SEEN = 'naim-care-seen', THANKED = 'naim-care-thanked'
+const KEPT = 'naim-care', SEEN = 'naim-care-seen', THANKED = 'naim-care-thanked', SERVED = 'naim-care-services'
 const DAY = 864e5
 
 const WORDS = {
@@ -35,6 +43,8 @@ const WORDS = {
     error: 'M-Pesa did not accept the prompt. Try again in a minute.', soon: 'A prompt was just sent. Wait a few seconds, then try again.', hour: 'That is four prompts this hour. Wait a little, or message us on WhatsApp.', day: 'That is ten prompts today. Message us on WhatsApp and we will help you pay.',
     offline: 'No internet. Connect, then try again.', nothing: 'Nothing is due any more.',
     h_paid: 'Paid. Thank you.', h_open: 'Paid. The app is open.', code: (c) => `M-Pesa ${c}`, receipt: 'Download the receipt', slip: 'Receipt', done: 'Done', enter: 'Open the app', later: 'Later', close: 'Close',
+    off_h: (a) => `${a} is off for now`, off_p: (l) => `It starts again by itself once ${l.join(' and ')} ${l.length > 1 ? 'are' : 'is'} paid.`, off_ai: 'the AI subscription', off_vps: 'the server it runs on (VPS)', off_rest: 'Everything else in the app works.',
+    db_h: 'The database is off for now.', db_why: 'The database is off until it is paid.', db_p: 'Keep working: what you write is saved on this device.',
     records: 'Download my records', help: 'Message us', hello: (n) => `Hello Naim Automation Systems, this is about the care plan of ${n}.`,
   },
   sw: {
@@ -55,6 +65,8 @@ const WORDS = {
     error: 'M-Pesa haikukubali ombi. Jaribu tena baada ya dakika moja.', soon: 'Ombi limetumwa sasa hivi. Subiri kidogo, kisha ujaribu tena.', hour: 'Hayo ni maombi manne kwa saa hii. Subiri kidogo, au tutumie ujumbe WhatsApp.', day: 'Hayo ni maombi kumi leo. Tutumie ujumbe WhatsApp tukusaidie kulipa.',
     offline: 'Hakuna intaneti. Unganisha, kisha ujaribu tena.', nothing: 'Hakuna malipo yanayodaiwa tena.',
     h_paid: 'Imelipwa. Asante.', h_open: 'Imelipwa. App imefunguka.', code: (c) => `M-Pesa ${c}`, receipt: 'Pakua risiti', slip: 'Risiti', done: 'Sawa', enter: 'Fungua app', later: 'Baadaye', close: 'Funga',
+    off_h: (a) => `${a} imezimwa kwa sasa`, off_p: (l) => `Itaanza tena yenyewe malipo ya ${l.join(' na ')} yakiingia.`, off_ai: 'AI', off_vps: 'seva yake (VPS)', off_rest: 'Mambo mengine yote kwenye app yanafanya kazi.',
+    db_h: 'Hifadhidata imezimwa kwa sasa.', db_why: 'Hifadhidata imezimwa hadi ilipwe.', db_p: 'Endelea kufanya kazi: unachoandika kinahifadhiwa kwenye simu hii.',
     records: 'Pakua rekodi zangu', help: 'Tuandikie', hello: (n) => `Habari Naim Automation Systems, ni kuhusu huduma ya ${n}.`,
   },
 }
@@ -135,6 +147,13 @@ h1 { font-size: 26px; line-height: 1.16; font-weight: 700; letter-spacing: -.02e
 .time i { display: block; height: 100%; background: var(--n-go); transform-origin: 0 50%; animation: time 90s linear both; animation-delay: var(--gone, 0s) }
 @keyframes time { from { transform: scaleX(1) } to { transform: scaleX(0) } }
 
+/* why the assistant is off, on the app's own page: the page's colours, not the dialogs' */
+.off { display: grid; justify-items: center; gap: 8px; max-width: 420px; margin: 0 auto; padding: 32px 20px; text-align: center }
+.off img { width: 56px; height: 56px; object-fit: contain; border-radius: 14px; filter: grayscale(1); opacity: .7; margin-bottom: 8px }
+.off h2 { font-size: 21px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; text-wrap: balance }
+.off p { opacity: .78; text-wrap: pretty }
+.off .link { color: inherit; opacity: .78 }
+
 @media (min-width: 720px) {
   dialog.sheet { inset: 0; margin: auto; width: 440px; height: fit-content; border-radius: calc(var(--n-r) + 8px); border: 1px solid var(--n-line) }
   .in { padding: 28px }
@@ -157,9 +176,14 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const kes = (n) => `KES ${Math.round(n).toLocaleString('en-KE')}`
 const store = { get: (k) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* private mode: this visit only */ } } }
 
-export function naimCare({ name, mark = '', look = {}, lang = () => 'en', records = null, api = PORTAL }) {
+/** `agent`: what this app calls its assistant. `dbLine: false`: the app says by itself that the database is off.
+ *  `bills: false`: never a payment (an app showing sample data, whose PINs everybody knows); the switches still count. */
+export function naimCare({ name, mark = '', look = {}, lang = () => 'en', records = null, api = PORTAL, agent = 'The assistant', dbLine = true, bills = true }) {
   let role = null, view = { stage: 'open' }, asked = false, sending = false, problem = '', held = false
   let spot = null, thanks = null, misses = 0, at = 0, timer = 0, bye = 0, drawn = '', scroll = null
+  let on = { ai: true, db: true, vps: true }
+  try { on = { ...on, ...JSON.parse(store.get(SERVED) || 'null') } } catch { /* not ours: everything is on */ }
+  const watchers = new Set(), panels = new Set(), allOn = () => on.ai && on.db && on.vps
 
   const box = (tag) => {
     const el = document.createElement('naim-care'), root = el.attachShadow({ mode: 'open' })
@@ -178,11 +202,25 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const locked = () => view.stage === 'locked'
   const waiting = () => view.prompt?.status === 'pending'
 
+  /* ---------- what the app runs on ---------- */
+  function serve(next) {
+    if (!next || Object.keys(on).every((k) => on[k] === (next[k] !== false))) return
+    on = { ai: next.ai !== false, db: next.db !== false, vps: next.vps !== false }
+    store.set(SERVED, allOn() ? null : JSON.stringify(on))
+    watchers.forEach((fn) => fn())
+  }
+  const reason = () => { const w = W(), owner = role === 'owner'; return `${owner ? `${w.off_p([!on.ai && w.off_ai, !on.vps && w.off_vps].filter(Boolean))} ` : ''}${w.off_rest}` }
+  function fill(panel) {
+    const html = on.ai && on.vps ? '' : `${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().off_h(agent))}</h2><p>${reason()}</p>${role === 'owner' ? help() : ''}`
+    if (panel.said !== html) { panel.said = html; panel.innerHTML = html }
+  }
+
   /* ---------- the portal ---------- */
   async function ask(path = '', opts = {}) {
     const r = await fetch(api + path, { cache: 'no-store', signal: AbortSignal.timeout(opts.method ? 28e3 : 9e3), ...opts })
     const j = await r.json()
     if (!j.care) throw new Error(j.error || r.status)
+    serve(j.services)
     return j
   }
   function take(next) {
@@ -195,10 +233,11 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     if (view.paid && !locked() && (was || before.prompt?.status === 'pending' || sending) && thanks?.id !== view.paid.id) thanks = { ...view.paid, opened: was }
     else if (!thanks && (view.stage === 'open' || (was && !locked()))) asked = false // nothing is due, or the office opened it
   }
+  // with nobody signed in only a switch that is off is asked about: signing in may be what waits for it
   async function check() {
-    if (!role) return
+    if (!role && allOn()) return
     at = Date.now()
-    try { take((await ask()).care) } catch {
+    try { const { care } = await ask(); take(bills ? care : { stage: 'open' }) } catch {
       misses++
       const kept = navigator.onLine === false && JSON.parse(store.get(KEPT) || 'null')
       if (kept && Date.now() - kept.at < DAY) view = kept.view
@@ -209,10 +248,10 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   }
   function plan() {
     clearTimeout(timer)
-    if (role) timer = setTimeout(() => (document.hidden && !waiting() ? plan() : check()), waiting() ? 4e3 : locked() ? 60e3 : misses ? 15e3 : view.stage === 'open' ? 600e3 : 300e3)
+    if (role || !allOn()) timer = setTimeout(() => (document.hidden && !waiting() ? plan() : check()), waiting() ? 4e3 : locked() ? 60e3 : misses ? 15e3 : allOn() ? 300e3 : 60e3)
   }
   async function pay() {
-    if (sending) return
+    if (sending || !role || !bills) return
     asked = sending = true
     problem = ''
     draw()
@@ -256,16 +295,18 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${h}</h1><p>${p}</p></div><div class="pay">${bill()}${payPart()}<div class="links"><button class="link" data-do="later">${waiting() ? w.close : w.later}</button>${help()}</div></div></div>`
   }
   function barHtml() {
-    const w = W(), s = view.stage
-    if (role === 'staff') return s === 'notice' ? `<p>${w.bar_staff}</p>` : ''
+    const w = W(), s = view.stage, db = on.db || !dbLine ? '' : `<p><b>${role === 'owner' ? w.db_why : w.db_h}</b><small>${w.db_p}</small></p>`
+    if (role === 'staff') return s === 'notice' ? `<p>${w.bar_staff}</p>` : db
     if (s === 'due' || s === 'missed' || s === 'notice') {
       const say = s === 'notice' ? `<b>${w.bar_notice(kes(view.amount), day(view.pay_by, { weekday: 'long' }))}</b><small>${w.bar_locks(day(view.locks_on))}</small>` : `<b>${s === 'due' ? w.bar_due(kes(view.amount), when()) : w.bar_missed(kes(view.amount))}</b>`
       return `<button class="say num" data-do="look" aria-haspopup="dialog">${say}</button><button class="act" data-do="pay" aria-label="${esc(w.pay_full(kes(view.amount)))}">${w.pay}</button>`
     }
+    if (db) return db
     return view.paid && store.get(THANKED) !== view.paid.id ? `<p class="num"><b>${w.bar_paid(kes(view.paid.amount))}</b></p>${receipt('link', w.slip)}<button class="link" data-do="thanked">${w.close}</button>` : ''
   }
 
   function draw() {
+    for (const p of panels) if (p.getRootNode().host.isConnected) fill(p); else panels.delete(p)
     const show = !!role && !held && (locked() || !!thanks || (asked && role === 'owner' && ['due', 'missed', 'notice'].includes(view.stage)))
     // the first opening of the day after a missed payment shows the notice by itself
     const seen = `${today()} ${view.stage} ${view.from}`
@@ -320,17 +361,23 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const wake = () => { if (!document.hidden && Date.now() - at > 30e3) void check() }
   document.addEventListener('visibilitychange', wake)
   window.addEventListener('online', () => void check())
+  if (!allOn()) void check()
 
   return {
     who(r) {
       if (r === role) return
       const before = role
       role = r
-      if (!r) { clearTimeout(timer); view = { stage: 'open' }; thanks = null; asked = false; draw() } else if (!before) void check()
+      if (!r) { view = { stage: 'open' }; thanks = null; asked = false; draw(); plan() } else if (!before) void check()
       else draw()
     },
     place(el) { if (el) { spot = el; draw() } },
     hold(on) { if (held === on) return; held = on; drawn = ''; draw() },
     check,
+    services: () => on,
+    agent: () => on.ai && on.vps,
+    subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn) },
+    paused(el) { if (!el) return; const [host, panel] = box('<div class="off" role="status"></div>'); host.style.color = 'inherit'; el.replaceChildren(host); panels.add(panel); fill(panel) },
+    why: () => `${W().off_h(agent)}. ${reason()}`,
   }
 }
