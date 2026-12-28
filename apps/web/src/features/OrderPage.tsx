@@ -119,17 +119,17 @@ export function OrderPage() {
         <>
           <H2 className="!mt-4">{t.order_pick}</H2>
           <div className="grid grid-cols-2 gap-2.5">
-            {shop.items.map((i) => { const q = n[i.id] ?? 0; const name = lang === 'sw' ? i.name_sw : i.name_en; const set = (v: number) => setN({ ...n, [i.id]: Math.max(0, Math.min(200, v)) }); return (
+            {shop.items.map((i) => { const q = n[i.id] ?? 0; const name = lang === 'sw' ? i.name_sw : i.name_en; const full = `${name}, ${kindLabel(t, i.kind, i.qty)}`; const set = (v: number) => setN({ ...n, [i.id]: Math.max(0, Math.min(200, v)) }); return (
               <article key={i.id} className={cx('nm-card flex flex-col overflow-hidden !rounded-panel transition-colors duration-200', q > 0 && '!border-orange')}>
                 <div className="plate grid h-[112px] place-items-center"><FruitArt k={artKey({ key: i.key, kind: 'fruit' }, i.kind)} size={82} className={cx('transition-transform duration-200', q > 0 && 'scale-110')} /></div>
                 <div className="flex flex-1 flex-col px-3 pb-3">
                   <h3 className="truncate text-s16 font-bold leading-5">{name}</h3><p className="truncate text-s14 text-dim">{kindLabel(t, i.kind, i.qty)}</p>
                   <p className="narrow mt-1 text-s20 font-extrabold">{kes(i.price_kes)}</p>
                   {q > 0 ? (
-                    <div className="mt-2.5 grid grid-cols-[48px_1fr_48px] items-center rounded-full bg-orange text-black" role="group" aria-label={name}>
-                      <button aria-label={t.less(name)} onClick={() => set(q - 1)} className="press grid h-12 place-items-center"><Minus size={20} strokeWidth={2.6} /></button><span className="num text-center text-s20 font-extrabold" aria-live="polite">{q}</span><button aria-label={t.add_one(name)} onClick={() => set(q + 1)} className="press grid h-12 place-items-center"><Plus size={20} strokeWidth={2.6} /></button>
+                    <div className="mt-2.5 grid grid-cols-[48px_1fr_48px] items-center rounded-full bg-orange text-black" role="group" aria-label={full}>
+                      <button aria-label={t.less(full)} onClick={() => set(q - 1)} className="press grid h-12 place-items-center"><Minus size={20} strokeWidth={2.6} /></button><span className="num text-center text-s20 font-extrabold" aria-live="polite">{q}</span><button aria-label={t.add_one(full)} onClick={() => set(q + 1)} className="press grid h-12 place-items-center"><Plus size={20} strokeWidth={2.6} /></button>
                     </div>
-                  ) : <Btn tone="plain" className="mt-2.5 w-full" ariaLabel={t.add_one(name)} onClick={() => set(1)}><Plus size={18} className="text-accent" />{t.add}</Btn>}
+                  ) : <Btn tone="plain" className="mt-2.5 w-full" ariaLabel={t.add_one(full)} onClick={() => set(1)}><Plus size={18} className="text-accent" />{t.add}</Btn>}
                 </div>
               </article>
             ); })}

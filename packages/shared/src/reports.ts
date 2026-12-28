@@ -46,8 +46,9 @@ export function report(d: FruitData, from: string, to: string): Report {
   const given = out(['own_use', 'give']);
   // A counted crate changes the cost per piece instead (the money paid is the same), so it is not a loss.
   const missing = moves.filter((m) => m.kind === 'count_adjust' && m.reason !== 'counted');
-  const cost_sold = cost(soldMoves);
-  const cost_lost = cost(spoil) + cost(given) + cost(missing);
+  // Whole shillings first, so the lines of the report add up to the profit under them.
+  const [cost_sold, spoiled_kes, given_kes, missing_kes] = [soldMoves, spoil, given, missing].map((x) => r0(cost(x))) as [number, number, number, number];
+  const cost_lost = spoiled_kes + given_kes + missing_kes;
   const exps = d.expenses.filter((e) => !e.deleted_at && e.incurred_on >= from && e.incurred_on <= to);
   const by_category: Report['by_category'] = {};
   for (const e of exps) by_category[e.category] = (by_category[e.category] ?? 0) + e.amount_kes;
@@ -107,9 +108,9 @@ export function report(d: FruitData, from: string, to: string): Report {
   return {
     from, to, days: daysBetween(from, to) + 1, revenue, count: sales.length,
     cash: sum([...parts.values()], (p) => p.cash), mpesa: sum([...parts.values()], (p) => p.mpesa), credit: sum([...parts.values()], (p) => p.credit), by_kind,
-    cost_sold: r0(cost_sold), cost_lost: r0(cost_lost), expenses, by_category, profit: r0(revenue - cost_sold - cost_lost - expenses),
+    cost_sold, cost_lost, expenses, by_category, profit: revenue - cost_sold - cost_lost - expenses,
     costs_known: soldMoves.every((m) => !m.batch_id || batches.get(m.batch_id)?.unit_cost_kes_milli != null),
-    spoiled_kes: r0(cost(spoil)), missing_kes: r0(cost(missing)), given_kes: r0(cost(given)),
+    spoiled_kes, missing_kes, given_kes,
     // Marked-down fruit would most likely have spoiled: what it brought in is what the markdown saved.
     markdown: { revenue: mdRevenue, units_cost: r0(cost(mdMoves)), saved: mdRevenue },
     products, suppliers, hours, by_day, best_day: by_day.reduce<DayRow | null>((b, r) => (r.revenue > (b?.revenue ?? 0) ? r : b), null),

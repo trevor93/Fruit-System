@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Banknote, Check, MapPin, PackageCheck, Phone, Plus, Truck } from 'lucide-react';
 import {
-  addDays, assignRider, createOrder, hourOf, isOpen, isUnpaid, kes, lineText, payOrder, priceList, setOrderStatus, sum, telLink, waLink, windowTime, draftMessage, type Order, type OrderStatus, type PayMethod,
+  addDays, assignRider, createOrder, hourOf, isOpen, isUnpaid, itemName, kes, lineText, payOrder, priceList, setOrderStatus, sum, telLink, waLink, windowTime, draftMessage, type Order, type OrderStatus, type PayMethod,
 } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser } from '@/lib/store';
 import { dayText, useBiz, useT, type Dict } from '@/i18n';
@@ -11,7 +11,6 @@ import { FruitArt, artKey } from '@/brand/fruits';
 import { MpesaIcon, WhatsAppIcon } from '@/components/ServiceIcons';
 import { CustomerPicker } from '@/components/CustomerPicker';
 import { Btn, Chips, Empty, Field, H2, List, Page, Pill, Row, Segmented, Sheet, Stepper, cx, inputCls, type Tone } from '@/components/ui';
-import { tileName } from './Uza';
 
 const ST_TONE: Record<OrderStatus, Tone> = { new: 'orange', packed: 'ripe', on_the_way: 'ripe', delivered: 'leaf', collected: 'leaf', cancelled: 'dim' };
 export const dayName = (t: Dict, lang: 'en' | 'sw', day: string, today: string) => day === today ? t.today : day === addDays(today, 1) ? t.tomorrow : dayText(lang, day, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -137,7 +136,7 @@ function NewOrder({ onClose }: { onClose: () => void }) {
         <Field label={t.what} group>
           <div className="divide-y divide-line border-y border-line">
             {list.map((i) => { const p = data.products.find((x) => x.id === i.product_id); const n = items[i.id] ?? 0; return (
-              <div key={i.id} className="flex min-h-[60px] items-center gap-2 py-1.5"><FruitArt k={artKey(p ?? { key: null, kind: 'other' }, i.kind)} photo={p?.photo} size={34} /><span className="min-w-0 flex-1"><span className="block text-s16 font-semibold leading-tight">{tileName(t, { item: i, product: p }, lang)}</span><span className="block text-s14 text-dim">{kes(i.price_kes)}</span></span>{n ? <Stepper label={tileName(t, { item: i, product: p }, lang)} value={n} max={500} onChange={(v) => setItems({ ...items, [i.id]: v })} /> : <button aria-label={t.add_one(tileName(t, { item: i, product: p }, lang))} onClick={() => setItems({ ...items, [i.id]: 1 })} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Plus size={20} /></button>}</div>
+              <div key={i.id} className="flex min-h-[60px] items-center gap-2 py-1.5"><FruitArt k={artKey(p ?? { key: null, kind: 'other' }, i.kind)} photo={p?.photo} size={34} /><span className="min-w-0 flex-1"><span className="block text-s16 font-semibold leading-tight">{itemName(data, i, lang)}</span><span className="block text-s14 text-dim">{kes(i.price_kes)}</span></span>{n ? <Stepper label={itemName(data, i, lang)} value={n} max={500} onChange={(v) => setItems({ ...items, [i.id]: v })} /> : <button aria-label={t.add_one(itemName(data, i, lang))} onClick={() => setItems({ ...items, [i.id]: 1 })} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Plus size={20} /></button>}</div>
             ); })}
           </div>
         </Field>

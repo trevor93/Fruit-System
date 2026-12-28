@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Banknote, Check, Clock, HandCoins, Minus, Split as SplitIcon, Undo2, X } from 'lucide-react';
 import {
-  balances, canUndo, creditCheck, freshness, hhmm, kes, lifeLeft, lineName, lineText, liveSales, lowered, num, openBatches, priceLine, productOnHand, recordSale, sum, voidSale, weight,
+  balances, canUndo, creditCheck, freshness, hhmm, itemName, kes, lifeLeft, lineName, lineText, liveSales, lowered, num, openBatches, priceLine, productOnHand, recordSale, sum, voidSale, weight,
   type Batch, type PayMethod, type PriceItem, type Product, type Sale, type SaleItem,
 } from '@fruit/shared';
 import { useApp, useDay, useUser } from '@/lib/store';
@@ -115,7 +115,7 @@ export function Uza() {
                   <Ribbon batch={x.batch} today={day} life={(x.product?.life_days ?? 1) || life || 1} className="mt-2.5" />
                 </span>
               </button>
-              {inBasket && <button aria-label={t.take_one(tileName(t, x, lang))} onClick={() => put(x, x.item.kind === 'weight' ? 0 : (inBasket.qty ?? 1) - 1)} className="press absolute left-1 top-1 grid h-12 w-12 place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full border border-edge bg-surface">{x.item.kind === 'weight' ? <X size={18} /> : <Minus size={18} />}</span></button>}
+              {inBasket && <button aria-label={t.take_one(itemName(data, x.item, lang))} onClick={() => put(x, x.item.kind === 'weight' ? 0 : (inBasket.qty ?? 1) - 1)} className="press absolute left-1 top-1 grid h-12 w-12 place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full border border-edge bg-surface">{x.item.kind === 'weight' ? <X size={18} /> : <Minus size={18} />}</span></button>}
             </div>
           );
         })}
@@ -158,11 +158,6 @@ export function Uza() {
   );
 }
 
-export function tileName(t: ReturnType<typeof useT>, x: { item: PriceItem; product?: Product }, lang: 'en' | 'sw'): string {
-  const n = x.product ? pick(lang, x.product) : x.item.label;
-  return x.item.kind === 'heap' ? t.tile_heap(n, x.item.qty) : x.item.kind === 'crate' ? t.tile_crate(n) : x.product ? n : x.item.label;
-}
-
 /** The scale keypad (7.1): the weight the scale shows, or the money the customer wants to spend. */
 function ScaleSheet({ tile, onClose, onAdd }: { tile: Tile | null; onClose: () => void; onAdd: (t: Tile, i: { grams?: number; money?: number }) => void }) {
   const t = useT();
@@ -188,10 +183,11 @@ function ScaleSheet({ tile, onClose, onAdd }: { tile: Tile | null; onClose: () =
 function ManySheet({ tile, now, onClose, onSet }: { tile: Tile | null; now: number; onClose: () => void; onSet: (n: number) => void }) {
   const t = useT();
   const lang = useApp((s) => s.lang);
+  const data = useApp((s) => s.data);
   const [v, setV] = useState('');
   if (!tile) return null;
   const n = numOf(v) || now;
-  return <Sheet open onClose={() => { setV(''); onClose(); }} title={tileName(t, tile, lang)} footer={<Btn big className="w-full" disabled={!n} onClick={() => { onSet(n); setV(''); }}>{t.set_to(n)} · {kes(n * tile.price)}</Btn>}><Figure value={v || String(now)} /><Keypad value={v} onChange={setV} max={3} /></Sheet>;
+  return <Sheet open onClose={() => { setV(''); onClose(); }} title={itemName(data, tile.item, lang)} footer={<Btn big className="w-full" disabled={!n} onClick={() => { onSet(n); setV(''); }}>{t.set_to(n)} · {kes(n * tile.price)}</Btn>}><Figure value={v || String(now)} /><Keypad value={v} onChange={setV} max={3} /></Sheet>;
 }
 
 type SaveInput = { method: PayMethod | 'split'; customer_id?: string | null; split?: { cash: number; mpesa: number; credit: number }; allowOverLimit?: boolean };

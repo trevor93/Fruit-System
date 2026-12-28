@@ -106,7 +106,7 @@ function ProductSheet({ p, onClose }: { p: Product | undefined; onClose: () => v
             </div>
           ))}
         </div>
-        {perDay > 0 && <p className="mt-4 text-s14 text-dim">{t.sells_per_day(units(Math.round(perDay), p.stock_unit))}{lastPackSize(data, p.id, 'crate') ? ` ${t.crate_holds(lastPackSize(data, p.id, 'crate')!)}` : ''}</p>}
+        {perDay > 0 && <p className="mt-4 text-s14 text-dim">{t.sells_per_day(units(Math.round(perDay), p.stock_unit))}{lastPackSize(data, p.id, 'crate') ? ` ${t.crate_holds(units(lastPackSize(data, p.id, 'crate')!, p.stock_unit))}` : ''}</p>}
         {learned !== null && learned !== p.life_days && (
           <Card className="mt-4"><p className="text-s16">{t.learned_life(pick(lang, p), learned, p.life_days)}</p><Btn tone="plain" className="mt-3" onClick={() => act((d, a) => saveProduct(d, a, { id: p.id, life_days: learned }).data, t.saved)}>{t.use_days(learned)}</Btn></Card>
         )}

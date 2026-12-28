@@ -36,7 +36,12 @@ export const patch = <T extends Table>(d: FruitData, t: T, id: ID, p: Partial<Ro
 const find = <T extends Table>(d: FruitData, t: T, id: ID | null | undefined, what: Named): Row<T> => (d[t] as Row<T>[]).find((r) => r.id === id) ?? fail('not_found', `${what[0]} was not found.`, `Sikupata ${what[1]}.`);
 export const audit = (d: FruitData, a: Actor, action: string, entity: string, entity_id: ID | null, diff: unknown = null): FruitData =>
   add(d, 'audit_log', { ...base(a), actor_id: a.id, actor_kind: a.kind, action, entity, entity_id, diff });
-const whole = (n: number, what: Named, min = 1): number => (Number.isFinite(n) && Math.round(n) >= min ? Math.round(n) : fail('bad_number', `${what[0]} must be ${min} or more.`, `${what[1]}: andika ${min} au zaidi.`));
+/** Ten million shillings, or ten tonnes in grams: more than that is a slip of the finger. */
+const MOST = 10_000_000;
+const whole = (n: number, what: Named, min = 1): number => {
+  if (!Number.isFinite(n) || Math.round(n) < min) return fail('bad_number', `${what[0]} must be ${min} or more.`, `${what[1]}: andika ${min} au zaidi.`);
+  return n < MOST ? Math.round(n) : fail('too_big', `${what[0]} is too big. Check it.`, `${what[1]}: nambari ni kubwa mno. Iangalie.`);
+};
 
 const move = (a: Actor, x: Pick<StockMove, 'product_id' | 'kind' | 'qty'> & Partial<StockMove>): StockMove => ({
   ...base(a), batch_id: null, ref_type: null, ref_id: null, line_id: null, reason: null, photo_path: null, staff_id: a.id, at: now(a), note: null, ...x,
@@ -595,7 +600,13 @@ export function saveRecipe(d: FruitData, a: Actor, price_item_id: ID, lines: Rec
   const old = d.recipes.find((r) => r.price_item_id === price_item_id);
   return save(d, a, 'recipes', { id: old?.id, price_item_id, lines: lines.filter((l) => l.qty > 0) }, { price_item_id, lines: [] }).data;
 }
-const phoned = <T extends { phone?: string }>(x: T): T => (x.phone === undefined ? x : { ...x, phone: tidyPhone(x.phone) });
+/** A phone in the book's one form. A number too short to call is refused: it is found out only when someone needs it. */
+const phoned = <T extends { phone?: string }>(x: T): T => {
+  if (x.phone === undefined) return x;
+  const phone = tidyPhone(x.phone);
+  if (phone && phone.replace(/\D/g, '').length < 9) fail('bad_phone', 'That phone number is not complete. Write it like 0712 345 678.', 'Nambari hiyo ya simu haijakamilika. Iandike kama 0712 345 678.');
+  return { ...x, phone };
+};
 export function saveSupplier(d: FruitData, a: Actor, s: Partial<Supplier>) {
   need(a, 'suppliers'); needName(s.name, 'The supplier');
   return save(d, a, 'suppliers', phoned(s), { name: '', phone: '', kind: 'wholesaler', market: '', notes: '' });
@@ -615,7 +626,7 @@ export function saveStaff(d: FruitData, a: Actor, s: Partial<Staff>) {
 }
 export function saveBusiness(d: FruitData, a: Actor, b: Partial<Business>): FruitData {
   need(a, 'settings'); needName(b.name, 'The business');
-  return patch(d, 'businesses', biz(d).id, b);
+  return patch(d, 'businesses', biz(d).id, phoned(b));
 }
 export function markCompliance(d: FruitData, a: Actor, item_id: ID, done_on: string, note = '', proof: string | null = null): FruitData {
   need(a, 'compliance');

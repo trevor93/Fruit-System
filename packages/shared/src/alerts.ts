@@ -68,7 +68,7 @@ export function alerts(d: FruitData, now: Date, lang: Lang, owner = true): Alert
     if (old.length) out.push({ key: `mpesa:${old.length}`, severity: old.some((x) => x.status === 'suspicious') ? 'alarm' : 'warn', title: L(`${plural(old.length, 'M-Pesa payment')} not matched`, `Malipo ${num(old.length)} ya M-Pesa hayajalinganishwa`), body: kes(sum(old, (x) => x.amount_kes)), go: 'mpesa' });
     for (const c of dueList(d.compliance_items, today).filter((x) => x.days_left <= 14)) {
       const n = COMPLIANCE_NAMES[c.item.kind];
-      out.push({ key: `due:${c.item.id}`, severity: c.days_left < 0 ? 'alarm' : c.days_left <= 3 ? 'warn' : 'info', title: c.days_left < 0 ? L(`${n[0]} is ${plural(-c.days_left, 'day')} late`, `${n[1]} imepita siku ${num(-c.days_left)}`) : L(`${n[0]} due ${c.days_left ? `in ${plural(c.days_left, 'day')}` : 'today'}`, c.days_left ? `${n[1]} siku ${num(c.days_left)} zimebaki` : `${n[1]} inaisha leo`), body: c.item.note ?? '', go: 'leseni', ref: c.item.id });
+      out.push({ key: `due:${c.item.id}`, severity: c.days_left < 0 ? 'alarm' : c.days_left <= 3 ? 'warn' : 'info', title: c.days_left < 0 ? L(`${n[0]} is ${plural(-c.days_left, 'day')} late`, `${n[1]} imepita siku ${num(-c.days_left)}`) : L(`${n[0]} due ${c.days_left ? `in ${plural(c.days_left, 'day')}` : 'today'}`, c.days_left ? `${n[1]} siku ${num(c.days_left)} ${c.days_left === 1 ? 'imebaki' : 'zimebaki'}` : `${n[1]} inaisha leo`), body: c.item.note ?? '', go: 'leseni', ref: c.item.id });
     }
     const unpriced = d.purchases.filter((p) => !p.priced && !p.deleted_at);
     if (unpriced.length) out.push({ key: `price:${unpriced.length}`, severity: 'warn', title: L(`Add the price of ${num(unpriced.length)} purchase${unpriced.length > 1 ? 's' : ''}`, `Weka bei ya manunuzi ${num(unpriced.length)}`), body: L('Profit needs what you paid.', 'Faida inahitaji bei uliyolipa.'), go: 'nunua' });
@@ -76,7 +76,7 @@ export function alerts(d: FruitData, now: Date, lang: Lang, owner = true): Alert
     for (const [id, bal] of supplierBalances(d.supplier_ledger)) if (limit > 0 && bal > limit) out.push({ key: `supplier:${id}`, severity: 'warn', title: L(`You owe ${d.suppliers.find((s) => s.id === id)?.name ?? ''} ${kes(bal)}`, `Unadaiwa na ${d.suppliers.find((s) => s.id === id)?.name ?? ''} ${kes(bal)}`), body: '', go: 'wasambazaji', ref: id });
   }
   for (const s of sellToday(d, today).filter((x) => x.days <= 0 || x.advice).slice(0, 4)) {
-    out.push({ key: `sell:${s.batch.id}`, severity: s.days <= 0 ? 'warn' : 'info', title: L(`Sell the ${many(s.batch.product_id, 2).replace(/^of /, '')} today`, `Uza ${name(s.batch.product_id).toLowerCase()} leo`), body: L(`${unit(s.batch.product_id, s.units)} left${s.advice ? '. Mark it down to sell it all.' : '.'}`, `${unit(s.batch.product_id, s.units)} zimebaki${s.advice ? '. Punguza bei ziishe.' : '.'}`), go: 'stoo', ref: s.batch.product_id });
+    out.push({ key: `sell:${s.batch.id}`, severity: s.days <= 0 ? 'warn' : 'info', title: L(`Sell the ${many(s.batch.product_id, 2).replace(/^of /, '')} today`, `Uza ${name(s.batch.product_id).toLowerCase()} leo`), body: L(`${unit(s.batch.product_id, s.units)} left${s.advice ? '. Mark it down to sell it all.' : '.'}`, `${unit(s.batch.product_id, s.units)} ${s.units === 1 ? 'imebaki' : 'zimebaki'}${s.advice ? '. Punguza bei ziishe.' : '.'}`), go: 'stoo', ref: s.batch.product_id });
   }
   for (const o of d.orders.filter((x) => isOpen(x) && x.scheduled_for <= today)) {
     const mins = (Date.parse(at(o.scheduled_for, windowTime(o.window))) - now.getTime()) / 60_000;

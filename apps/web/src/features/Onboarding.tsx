@@ -41,6 +41,8 @@ export function Onboarding() {
   const [mode, setMode] = useState<Business['mpesa_mode']>('till');
   const [number, setNumber] = useState('');
   const next = () => { setN(n + 1); window.scrollTo(0, 0); };
+  // The PIN step starts empty each time it is opened, or its four full dots would leave no way on.
+  const back = () => { setPin(steps[n - 1] === 'pin' || step === 'pin' ? '' : pin); setAgain(null); if (step !== 'pin' || again === null) setN(n - 1); };
 
   const join = async () => {
     setBusy(true);
@@ -80,7 +82,7 @@ export function Onboarding() {
     <div className="deep lamp-top min-h-[100dvh] bg-ground">
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-[520px] flex-col px-4 pb-safe pt-safe">
       <div className="flex min-h-[72px] items-center justify-between gap-3">
-        {n > 0 ? <button aria-label={t.back} onClick={() => (step === 'pin' && again !== null ? (setAgain(null), setPin('')) : setN(n - 1))} className="press -ml-3 grid h-12 w-12 place-items-center"><ChevronLeft size={26} /></button> : <Wordmark name={f.business || 'Fruit System'} brand={f.brand} size={24} />}
+        {n > 0 ? <button aria-label={t.back} onClick={back} className="press -ml-3 grid h-12 w-12 place-items-center"><ChevronLeft size={26} /></button> : <Wordmark name={f.business || 'Fruit System'} brand={f.brand} size={24} />}
         <LangButton />
       </div>
       <div className="mb-5 flex gap-1" aria-hidden>{steps.map((s, i) => <span key={s} className={cx('h-1.5 flex-1 rounded-full transition-colors duration-500', i <= n ? 'bg-orange' : 'bg-rule')} />)}</div>

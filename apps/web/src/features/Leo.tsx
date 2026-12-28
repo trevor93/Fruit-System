@@ -7,6 +7,7 @@ import { useApp, useCan, useDay, useUser, type Screen } from '@/lib/store';
 import { pick, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
 import { MarkdownSheet } from '@/components/BatchSheets';
+import { useLinks } from '@/components/Chrome';
 import { MpesaIcon } from '@/components/ServiceIcons';
 import { Btn, H2, Lamp, List, Page, Pill, Row, cx } from '@/components/ui';
 
@@ -28,10 +29,12 @@ export function useAlerts(): Alert[] {
   const owner = useUser()?.role === 'owner';
   const refused = useApp((s) => s.refused);
   const t = useT();
+  const open = useLinks().map((l) => l.s).join();
+  // Only what this person can open and do something about.
   return useMemo(() => [
     ...(refused.length ? [{ key: 'refused', severity: 'alarm' as const, title: t.refused_n(refused.length), body: refused[0]!.reason, go: 'arifa' }] : []),
-    ...alerts(data, new Date(minute * 60_000), lang, owner),
-  ], [data, lang, minute, owner, refused]);
+    ...alerts(data, new Date(minute * 60_000), lang, owner).filter((a) => open.split(',').includes(a.go)),
+  ], [data, lang, minute, owner, refused, open]);
 }
 
 export function Leo() {

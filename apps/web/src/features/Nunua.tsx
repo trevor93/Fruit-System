@@ -75,7 +75,7 @@ export function Nunua() {
                   {l.pack !== 'piece' && <Field label={p.stock_unit === 'gram' ? t.weighed_kg : t.counted_pieces}><input className={cx(inputCls, 'num')} inputMode="decimal" value={l.qty} placeholder={n && !l.qty ? `≈ ${units(n, p.stock_unit)}` : '?'} onChange={(e) => set(l.key, { qty: e.target.value })} /></Field>}
                   {owner && <Field label={t.paid_for_it}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={l.cost} onChange={(e) => set(l.key, { cost: e.target.value })} data-testid="cost" /></Field>}
                 </div>
-                {!l.qty && l.pack !== 'piece' && <p className="text-s14 text-dim">{n ? t.estimate_note(units(n, p.stock_unit)) : t.need_count(t[`pack_${l.pack}`].toLowerCase())}</p>}
+                {!l.qty && l.pack !== 'piece' && <p className="text-s14 text-dim">{n ? t.estimate_note(units(n, p.stock_unit)) : t.need_count}</p>}
                 {each !== null && <p className="narrow text-s20 font-bold text-accent">{p.stock_unit === 'gram' ? t.cost_kilo(kes(each * 1000)) : t.cost_each(each.toFixed(1))}</p>}
                 <Segmented label={t.how_ripe} value={l.ripeness} onChange={(ripeness) => set(l.key, { ripeness })} options={[{ value: 'unripe', label: t.unripe }, { value: 'ripe', label: t.ripe }, { value: 'very_ripe', label: t.very_ripe }]} />
               </div>
@@ -97,7 +97,7 @@ export function Nunua() {
         <div className="mt-6 grid gap-4">
           {owner && (
             <Field label={t.supplier} group>
-              <Chips label={t.supplier} value={supplier ?? 'market'} onChange={(v) => { setSupplier(v === 'market' ? null : v); if (v === 'market' && method === 'credit') setMethod('cash'); }} options={[{ value: 'market', label: t.at_market }, ...data.suppliers.slice(0, 6).map((s) => ({ value: s.id, label: s.name }))]} />
+              <Chips label={t.supplier} value={supplier ?? 'market'} onChange={(v) => { setSupplier(v === 'market' ? null : v); if (v === 'market' && method === 'credit') setMethod('cash'); }} options={[{ value: 'market', label: t.at_market }, ...data.suppliers.map((s) => ({ value: s.id, label: s.name }))]} />
               {newSupplier === null ? <button className="mt-1 flex min-h-[48px] items-center gap-1 text-s16 font-bold text-accent" onClick={() => setNewSupplier('')}><Plus size={18} />{t.new_supplier}</button>
                 : <div className="mt-2 flex gap-2"><input className={inputCls} aria-label={t.new_supplier} autoFocus value={newSupplier} onChange={(e) => setNewSupplier(e.target.value)} /><Btn tone="plain" disabled={newSupplier.trim().length < 2} onClick={() => { let id = ''; if (act((d, a) => { const r = saveSupplier(d, a, { name: newSupplier.trim() }); id = r.id; return r.data; })) { setSupplier(id); setNewSupplier(null); } }}>{t.add}</Btn></div>}
             </Field>

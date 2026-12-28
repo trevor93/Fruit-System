@@ -2,10 +2,10 @@
 // reminder; tap it for the whole story.
 import { useMemo, useRef, useState } from 'react';
 import { Banknote, HandCoins, MessageCircle, Phone, Plus } from 'lucide-react';
-import { addDebt, balances, creditCheck, debtors, draftMessage, hhmm, kes, recordPayment, reminderText, sum, telLink, waLink, ymd, type AgeBucket, type Customer, type Debtor, type PayMethod } from '@fruit/shared';
+import { addDebt, balances, creditCheck, debtors, draftMessage, hhmm, kes, lineText, recordPayment, reminderText, sum, telLink, waLink, ymd, type AgeBucket, type CreditRow, type Customer, type Debtor, type PayMethod } from '@fruit/shared';
 import { Avatar } from '@/components/Chrome';
 import { useApp, useCan, useDay } from '@/lib/store';
-import { useBiz, useT } from '@/i18n';
+import { dayText, useBiz, useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { MpesaIcon, WhatsAppIcon } from '@/components/ServiceIcons';
 import { CustomerPicker } from '@/components/CustomerPicker';
@@ -67,6 +67,7 @@ function DebtRow({ d, onOpen, onPay, onRemind }: { d: Debtor; onOpen: () => void
 
 export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit }: { id: string | null; onClose: () => void; onPay: (id: string) => void; onRemind?: (d: Debtor) => void; onEdit?: (c: Customer) => void }) {
   const t = useT();
+  const lang = useApp((s) => s.lang);
   const data = useApp((s) => s.data);
   const day = useDay();
   const can = useCan();
@@ -75,13 +76,15 @@ export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit }: { id: st
   const rows = data.credit_ledger.filter((l) => l.customer_id === c.id).slice().reverse().slice(0, 40);
   const bal = balances(data.credit_ledger).get(c.id) ?? 0;
   const d = debtors([c], data.credit_ledger, day)[0];
+  /** What the debt was for: the order, the note, or the fruit that was taken. */
+  const what = (l: CreditRow) => (l.order_id ? data.orders.find((o) => o.id === l.order_id)?.code ?? t.order : l.note || data.sale_lines.filter((x) => l.sale_id && x.sale_id === l.sale_id).map((x) => lineText(data, x, lang)).join(', ') || t.on_credit);
   return (
     <Sheet open onClose={onClose} title={c.name} footer={<div className="grid grid-cols-2 gap-2">{d && onRemind && can('reminders') ? <Btn tone="plain" onClick={() => onRemind(d)}><WhatsAppIcon className="h-5 w-5" />{t.remind}</Btn> : onEdit ? <Btn tone="plain" onClick={() => onEdit(c)}>{t.edit}</Btn> : <span />}<Btn tone="leaf" disabled={bal <= 0} onClick={() => onPay(c.id)}>{t.pay}</Btn></div>}>
       <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.balance}</p><p className={cx('narrow text-s40 font-extrabold', bal > 0 ? 'text-rot' : 'text-leaf')}>{kes(bal)}</p></div>
         {c.phone && <a href={telLink(c.phone)} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface" aria-label={t.call(c.name)}><Phone size={20} /></a>}</div>
       {(c.location_text || c.landmark) && <p className="mt-1 text-s14 text-dim">{[c.location_text, c.landmark].filter(Boolean).join(', ')}</p>}
       <div className="mt-3 divide-y divide-line border-y border-line">
-        {rows.map((l) => <Row key={l.id} title={l.type === 'charge' ? (l.order_id ? data.orders.find((o) => o.id === l.order_id)?.code ?? t.order : l.note || t.bought_credit) : l.type === 'payment' ? t.paid_by(l.method === 'mpesa' ? 'M-Pesa' : t.cash) : t.adjusted} sub={`${ymd(l.created_at)} ${hhmm(l.created_at)}`} value={`${l.type === 'payment' ? '−' : ''}${kes(l.amount_kes)}`} tone={l.type === 'payment' ? 'leaf' : undefined} />)}
+        {rows.map((l) => <Row key={l.id} title={l.type === 'charge' ? what(l) : l.type === 'payment' ? t.paid_by(l.method === 'mpesa' ? 'M-Pesa' : t.cash) : t.adjusted} sub={`${dayText(lang, ymd(l.created_at))} ${hhmm(l.created_at)}`} value={`${l.type === 'payment' ? '−' : ''}${kes(l.amount_kes)}`} tone={l.type === 'payment' ? 'leaf' : undefined} />)}
         {!rows.length && <p className="py-4 text-s16 text-dim">{t.no_history}</p>}
       </div>
     </Sheet>

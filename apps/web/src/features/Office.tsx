@@ -42,7 +42,7 @@ export function Wasambazaji() {
           {!!row?.prices.length && <><H2>{t.price_history}</H2><List className="!px-0 border-x-0 rounded-none bg-transparent">{row.prices.slice(-10).reverse().map((p, i) => { const q = data.products.find((x) => x.id === p.product_id); return <Row key={i} title={pick(lang, q)} sub={dayText(lang, ymd(p.at))} value={q?.stock_unit === 'gram' ? t.cost_kilo(kes(p.unit_milli)) : t.cost_each((p.unit_milli / 1000).toFixed(1))} />; })}</List></>}
           {row && <p className="mt-3 text-s16">{t.supplier_60(kes(row.bought_kes), Math.round(row.spoil_pct))}{row.estimate_pct !== null ? ` ${t.supplier_est(Math.round(row.estimate_pct))}` : ''}</p>}
           <H2>{t.history}</H2>
-          <div className="divide-y divide-line border-y border-line">{data.supplier_ledger.filter((l) => l.supplier_id === s.id).slice(-30).reverse().map((l) => <Row key={l.id} title={l.type === 'purchase' ? t.nunua : l.type === 'payment' ? t.paid_by(l.method === 'mpesa' ? 'M-Pesa' : t.cash) : t.adjusted} sub={dayText(lang, ymd(l.created_at))} value={`${l.type === 'payment' ? '−' : ''}${kes(l.amount_kes)}`} tone={l.type === 'payment' ? 'leaf' : undefined} />)}</div>
+          <div className="divide-y divide-line border-y border-line">{data.supplier_ledger.filter((l) => l.supplier_id === s.id).slice(-30).reverse().map((l) => <Row key={l.id} title={l.type === 'purchase' ? t.bought_row : l.type === 'payment' ? t.paid_by(l.method === 'mpesa' ? 'M-Pesa' : t.cash) : t.adjusted} sub={dayText(lang, ymd(l.created_at))} value={`${l.type === 'payment' ? '−' : ''}${kes(l.amount_kes)}`} tone={l.type === 'payment' ? 'leaf' : undefined} />)}</div>
         </Sheet>
       )}
       {edit && (
@@ -99,7 +99,7 @@ export function Matumizi() {
       {!rows.length ? <p className="text-s16 text-dim">{t.no_expenses}</p> : (
         <>
           <div className="mb-3 grid gap-1.5">{by.slice(0, 5).map((x) => <div key={x.c} className="grid grid-cols-[96px_1fr_auto] items-center gap-2 text-s14"><span className="truncate text-dim">{t[`ex_${x.c}`]}</span><span className="h-2 rounded bg-orange" style={{ width: `${Math.max(3, (x.n / by[0]!.n) * 100)}%` }} /><span className="num font-bold">{kes(x.n)}</span></div>)}</div>
-          <List>{rows.slice(0, 40).map((x) => <Row key={x.id} title={t[`ex_${x.category}`]} sub={[dayText(lang, x.incurred_on), x.description].filter(Boolean).join(' · ')} value={kes(x.amount_kes)} onClick={() => setOpen(x.id)} />)}</List>
+          <List>{rows.map((x) => <Row key={x.id} title={t[`ex_${x.category}`]} sub={[dayText(lang, x.incurred_on), x.description].filter(Boolean).join(' · ')} value={kes(x.amount_kes)} onClick={() => setOpen(x.id)} />)}</List>
         </>
       )}
       {cat && (

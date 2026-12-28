@@ -4,7 +4,7 @@ import { Camera, ChevronRight, Copy, Download, KeyRound, Moon, Plus, Sun, Trash2
 import {
   CATALOGUE, exportAll, kes, normalizePhone, priceAdvice, priceList, PLANS, saveBusiness, savePriceItem, saveProduct, saveRecipe, saveStaff, slugify, type BrandKey, type Business, type ItemKind, type PriceItem, type Product, type Settings,
 } from '@fruit/shared';
-import { useApp, useCan, useUser, type Theme } from '@/lib/store';
+import { useApp, useCan, useDay, useUser, type Theme } from '@/lib/store';
 import { pick, useBiz, useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { checkPin, savePin, validPin } from '@/lib/pin';
@@ -100,7 +100,7 @@ function BizSheet({ part, onClose }: { part: Part; onClose: () => void }) {
   const save = () => { if (act((d, a) => saveBusiness(d, a, { ...f, phone: normalizePhone(f.phone) ?? f.phone, slug: b.slug || slugify(f.name) }), t.saved)) onClose(); };
   const n = (label: string, key: 'cash_tolerance_kes' | 'shrink_tolerance_pct' | 'markdown_step_pct' | 'plan_buffer_pct' | 'target_margin_pct' | 'supplier_limit_kes', hint: string) => <Field label={label} hint={hint}><input className={cx(inputCls, 'num')} inputMode="numeric" value={String(s[key])} onChange={(e) => set({ [key]: numOf(e.target.value) })} /></Field>;
   const titles: Partial<Record<Part, string>> = { business: t.set_business, mpesa: t.set_mpesa, rules: t.set_rules, delivery: t.set_delivery, assistant: t.set_assistant, plan: t.set_plan };
-  const month = new Date().toISOString().slice(0, 7);
+  const month = useDay().slice(0, 7);
   const used = data.assistant_usage.find((u) => u.month === month)?.actions ?? 0;
   return (
     <Sheet open onClose={onClose} title={titles[part] ?? ''} footer={part === 'plan' ? undefined : <Btn big className="w-full" onClick={save}>{t.save}</Btn>}>
@@ -207,12 +207,15 @@ function ProductForm({ p, onClose }: { p: Product; onClose: () => void }) {
   const fruit = useMemo(() => data.products.filter((x) => x.kind === 'fruit' && x.active), [data.products]);
   const label = (i: { kind: ItemKind; qty: number }) => (i.kind === 'heap' ? `${f.name_en} heap of ${i.qty}` : i.kind === 'weight' ? `${f.name_en} per kilo` : i.kind === 'crate' ? `${f.name_en} crate` : f.name_en);
   const save = () => {
+    // A crate sold whole takes a whole crate from the stock, so its size must be known.
+    const crate = f.pieces_per_crate_hint ?? 0;
+    if (!crate && items.some((i) => i.kind === 'crate')) { toast(t.crate_size, 'err'); return; }
     const ok = act((d0, a) => {
       let d = saveProduct(d0, a, { ...f, name_en: f.name_en.trim(), name_sw: f.name_sw.trim() || f.name_en.trim() }).data;
       const keep = new Set(items.map((i) => i.id));
       for (const old of d.price_items.filter((i) => i.product_id === p.id && i.active && !keep.has(i.id))) d = savePriceItem(d, a, { id: old.id, active: false }).data;
       for (const i of items) {
-        const r = savePriceItem(d, a, { ...i, product_id: p.id, label: label(i), price_kes: i.price_kes ?? 0, active: true });
+        const r = savePriceItem(d, a, { ...i, qty: i.kind === 'crate' ? crate : i.qty, product_id: p.id, label: label(i), price_kes: i.price_kes ?? 0, active: true });
         d = r.data;
         if (made) d = saveRecipe(d, a, r.id, Object.entries(recipe).map(([product_id, q]) => ({ product_id, qty: Number(q) || 0 })));
       }
@@ -234,7 +237,7 @@ function ProductForm({ p, onClose }: { p: Product; onClose: () => void }) {
                 {tip !== null && tip > (i.price_kes ?? 0) && <button onClick={() => set({ price_kes: tip })} className="mt-1 min-h-[44px] text-left text-s14 font-semibold text-ripe">{t.price_tip(kes(tip))}</button>}
               </div>
             ); })}
-            <div className="flex flex-wrap gap-2">{KINDS_FOR[p.kind].map((k) => <Btn key={k} tone="plain" onClick={() => setItems([...items, { kind: k, qty: k === 'weight' ? 1000 : k === 'heap' ? 5 : 1, price_kes: 0 }])}><Plus size={16} />{t[`kind_${k}`]}</Btn>)}</div>
+            <div className="flex flex-wrap gap-2">{(p.stock_unit === 'gram' ? ['weight' as const] : KINDS_FOR[p.kind]).map((k) => <Btn key={k} tone="plain" onClick={() => setItems([...items, { kind: k, qty: k === 'weight' ? 1000 : k === 'heap' ? 5 : 1, price_kes: 0 }])}><Plus size={16} />{t[`kind_${k}`]}</Btn>)}</div>
           </div>
         </Field>
         {made && <Field label={t.recipe} group hint={t.recipe_h}><div className="grid gap-2">{fruit.map((x) => <label key={x.id} className="flex items-center gap-3"><FruitArt k={artKey(x)} photo={x.photo} size={32} /><span className="min-w-0 flex-1 text-s16">{pick(lang, x)}{x.stock_unit === 'gram' && <span className="text-dim"> (g)</span>}</span><input className={cx(inputCls, 'num !w-24 text-right')} inputMode="decimal" value={recipe[x.id] ?? ''} onChange={(e) => setRecipe({ ...recipe, [x.id]: e.target.value.replace(/[^\d.]/g, '') })} /></label>)}</div></Field>}

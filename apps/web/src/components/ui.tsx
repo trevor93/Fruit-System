@@ -153,12 +153,13 @@ export function Page(p: { title: string; sub?: ReactNode; children: ReactNode; b
 export function Card(p: { children: ReactNode; className?: string }) { return <div className={cx('nm-card p-5', p.className)}>{p.children}</div>; }
 /** The one number a screen is about, on the dark tile with a light in its corner. One on a screen, never two. */
 export function Lamp(p: { label?: ReactNode; value: number; foot?: ReactNode; right?: ReactNode; bad?: boolean; testId?: string; className?: string; children?: ReactNode }) {
+  const figure = Math.abs(p.value).toLocaleString('en-KE');
   return (
     <section className={cx('deep nm-kpi nm-kpi-lamp !gap-0 overflow-hidden !p-5 shadow-2', p.className)}>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
           {p.label && <p className="text-s16 font-medium">{p.label}</p>}
-          <div className={cx('wide num mt-1 whitespace-nowrap text-[clamp(42px,14.5vw,60px)] font-extrabold leading-none tracking-[-0.04em]', p.bad && 'text-rot')} data-testid={p.testId}><span className="mr-1.5 align-[0.5em] text-[0.36em] font-bold tracking-normal text-dim">KSh</span>{p.value.toLocaleString('en-KE')}</div>
+          <div className={cx('wide num mt-1 whitespace-nowrap font-extrabold leading-none tracking-[-0.04em]', figure.length > 7 ? 'text-[clamp(30px,10vw,44px)]' : 'text-[clamp(42px,14.5vw,60px)]', p.bad && 'text-rot')} data-testid={p.testId}>{p.value < 0 && '−'}<span className="mr-1.5 align-[0.5em] text-[0.36em] font-bold tracking-normal text-dim">KSh</span>{figure}</div>
         </div>
         {p.right}
       </div>

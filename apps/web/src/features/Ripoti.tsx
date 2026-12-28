@@ -22,7 +22,8 @@ export function Ripoti() {
   const prod = (id: string) => data.products.find((x) => x.id === id);
   const earns = r.products.filter((x) => x.revenue > 0);
   const spoils = [...r.products].filter((x) => x.spoiled > 0).sort((x, y) => y.spoiled_kes - x.spoiled_kes);
-  const out = r.products.filter((x) => x.stockout_days > 0).sort((x, y) => y.stockout_days - x.stockout_days);
+  // Cups are made as they sell, so an empty counter says nothing about them.
+  const out = r.products.filter((x) => x.stockout_days > 0 && prod(x.product_id)?.kind === 'fruit').sort((x, y) => y.stockout_days - x.stockout_days);
   const kinds = Object.entries(r.by_kind).sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)) as Array<[ItemKind | 'order', number]>;
   const debt = useMemo(() => debtors(data.customers, data.credit_ledger, today), [data, today]);
   const owed = [...supplierBalances(data.supplier_ledger).values()].filter((x) => x > 0);
@@ -37,7 +38,7 @@ export function Ripoti() {
         <>
           <Lamp label={r.costs_known ? t.profit : t.profit_so_far} value={r.profit} bad={r.profit < 0} testId="profit" className="mt-2" foot={!r.costs_known && <span className="text-s14 text-ripe">{t.costs_missing}</span>} />
           <dl className="mt-3 divide-y divide-line border-y border-line">
-            {([[t.sales, r.revenue, t.n_sales(r.count)], [t.cost_sold, -r.cost_sold, ''], [r.cost_lost < 0 ? t.found_fruit : t.lost_fruit, -r.cost_lost, [r.spoiled_kes ? `${t.upotevu} ${num(r.spoiled_kes)}` : '', r.missing_kes > 0 ? `${t.missing} ${num(r.missing_kes)}` : '', r.given_kes ? `${t.gave} ${num(r.given_kes)}` : ''].filter(Boolean).join(', ')], [t.matumizi, -r.expenses, '']] as const).map(([k, v, sub]) => <div key={k} className="flex min-h-[52px] items-center justify-between gap-3 py-1.5"><dt className="min-w-0 text-s16">{k}{sub && <span className="block text-s14 text-dim">{sub}</span>}</dt><dd className="narrow text-s20 font-bold">{v < 0 ? `−${kes(-v)}` : kes(v)}</dd></div>)}
+            {([[t.sales, r.revenue, t.n_sales(r.count)], [t.cost_sold, -r.cost_sold, ''], [r.cost_lost < 0 ? t.found_fruit : t.lost_fruit, -r.cost_lost, [r.spoiled_kes ? `${t.upotevu} ${num(r.spoiled_kes)}` : '', r.missing_kes > 0 ? `${t.missing} ${num(r.missing_kes)}` : r.missing_kes < 0 ? `${t.found_short} ${num(-r.missing_kes)}` : '', r.given_kes ? `${t.gave} ${num(r.given_kes)}` : ''].filter(Boolean).join(', ')], [t.matumizi, -r.expenses, '']] as const).map(([k, v, sub]) => <div key={k} className="flex min-h-[52px] items-center justify-between gap-3 py-1.5"><dt className="min-w-0 text-s16">{k}{sub && <span className="block text-s14 text-dim">{sub}</span>}</dt><dd className="narrow text-s20 font-bold">{v < 0 ? `−${kes(-v)}` : kes(v)}</dd></div>)}
           </dl>
           <dl className="mt-3 grid grid-cols-3 gap-2">{[[t.cash, r.cash], [t.mpesa, r.mpesa], [t.credit, r.credit]].map(([k, v]) => <div key={k as string}><dt className="text-s14 text-dim">{k}</dt><dd className="narrow text-s20 font-bold">{num(v as number)}</dd></div>)}</dl>
 
