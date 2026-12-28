@@ -1,6 +1,6 @@
 // Cash check (section 7.5, F9): what should be in the box against what was counted, per person, per business day.
 import { businessDay, sum } from './money';
-import { liveSales, orderMap, split } from './sales';
+import { liveSales, orderMap, split, undoneRows } from './sales';
 import { biz, type CashSession, type FruitData } from './types';
 
 export const DENOMINATIONS = [1000, 500, 200, 100, 50, 40, 20, 10, 5, 1] as const;
@@ -14,7 +14,9 @@ export function dayMoney(d: FruitData, day: string, staffId: string | null) {
   const orders = orderMap(d);
   const sales = liveSales(d.sales).filter((s) => on(s.created_at) && mine(s.staff_id));
   const parts = sales.map((s) => split(s, orders));
-  const pays = d.credit_ledger.filter((l) => l.type === 'payment' && on(l.created_at) && mine(l.created_by));
+  const gone = undoneRows(d.credit_ledger);
+  const back = undoneRows(d.supplier_ledger);
+  const pays = d.credit_ledger.filter((l) => l.type === 'payment' && !gone.has(l.id) && on(l.created_at) && mine(l.created_by));
   return {
     total: sum(sales, (s) => s.amount_kes),
     count: sales.length,
@@ -26,7 +28,7 @@ export function dayMoney(d: FruitData, day: string, staffId: string | null) {
     payouts:
       sum(d.expenses.filter((e) => !e.deleted_at && e.paid_from === 'cash_box' && e.incurred_on === day && mine(e.staff_id)), (e) => e.amount_kes) +
       sum(d.purchases.filter((p) => !p.deleted_at && p.from_box && on(p.bought_at) && mine(p.staff_id)), (p) => p.paid_kes + p.transport_kes + p.fees_kes) +
-      sum(d.supplier_ledger.filter((l) => l.type === 'payment' && l.from_box && l.method === 'cash' && !l.purchase_id && on(l.created_at) && mine(l.created_by)), (l) => l.amount_kes),
+      sum(d.supplier_ledger.filter((l) => l.type === 'payment' && l.from_box && l.method === 'cash' && !l.purchase_id && !back.has(l.id) && on(l.created_at) && mine(l.created_by)), (l) => l.amount_kes),
   };
 }
 /** What was sold on the business day of `until`, up to that moment. Today is compared with last week at the same hour. */

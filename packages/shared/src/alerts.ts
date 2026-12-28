@@ -49,7 +49,7 @@ export function alerts(d: FruitData, now: Date, lang: Lang, owner = true): Alert
   const many = (id: ID, n: number) => { const p = d.products.find((x) => x.id === id); return p ? named(p, n) : '?'; };
   const out: Alert[] = [];
   if (owner) {
-    const count = d.stock_counts.filter((c) => daysBetween(businessDay(c.counted_at, b.business_day_start), today) <= 1).sort((x, y) => y.counted_at.localeCompare(x.counted_at))[0];
+    const count = d.stock_counts.filter((c) => c.lines.length && daysBetween(businessDay(c.counted_at, b.business_day_start), today) <= 1).sort((x, y) => y.counted_at.localeCompare(x.counted_at))[0];
     if (count) {
       const g = countAlarm(d, count);
       const gone = missingIn(d, count, lang);

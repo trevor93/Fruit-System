@@ -67,7 +67,7 @@ function PaySupplier({ s, owed, onClose }: { s: Supplier; owed: number; onClose:
   const [m, setM] = useState<PayMethod>('cash');
   const [box, setBox] = useState(false);
   return (
-    <Sheet open onClose={onClose} title={t.pay_title(s.name)} footer={<Btn big className="w-full" disabled={!numOf(v)} onClick={() => { if (act((d, a) => paySupplier(d, a, s.id, numOf(v), m, { from_box: box && m === 'cash' }), t.payment_ok)) onClose(); }}>{t.save}</Btn>}>
+    <Sheet open onClose={onClose} title={t.pay_title(s.name)} footer={<Btn big className="w-full" disabled={!numOf(v)} onClick={() => { if (act((d, a) => paySupplier(d, a, s.id, numOf(v), m, { from_box: box && m === 'cash' }), t.payment_ok, true)) onClose(); }}>{t.save}</Btn>}>
       <Segmented label={t.how_paid} value={m} onChange={setM} options={[{ value: 'cash', label: t.cash, icon: <Banknote size={18} /> }, { value: 'mpesa', label: t.mpesa, icon: <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span> }]} />
       {m === 'cash' && <Switch on={box} onChange={setBox} label={t.from_box} sub={t.from_box_hint} />}
       <button className="block w-full" onClick={() => setV(String(owed))}><Figure value={v} pre="KSh" hint={t.tap_all(kes(owed))} /></button>
@@ -109,7 +109,7 @@ export function Matumizi() {
           <Field label={t.note} className="mt-3"><input className={inputCls} value={note} onChange={(x) => setNote(x.target.value)} /></Field>
         </Sheet>
       )}
-      {e && <Sheet open onClose={() => setOpen(null)} title={t[`ex_${e.category}`]} footer={<Btn tone="danger" className="w-full" onClick={() => { if (act((d, a) => deleteExpense(d, a, e.id), t.deleted)) setOpen(null); }}><Trash2 size={18} />{t.delete}</Btn>}><p className="narrow text-s40 font-extrabold">{kes(e.amount_kes)}</p><p className="text-s16 text-dim">{[dayText(lang, e.incurred_on), e.description, t[`pf_${e.paid_from === 'cash_box' ? 'box' : e.paid_from}`]].filter(Boolean).join(' · ')}</p></Sheet>}
+      {e && <Sheet open onClose={() => setOpen(null)} title={t[`ex_${e.category}`]} footer={<Btn tone="danger" className="w-full" onClick={() => { if (act((d, a) => deleteExpense(d, a, e.id), t.deleted, true)) setOpen(null); }}><Trash2 size={18} />{t.delete}</Btn>}><p className="narrow text-s40 font-extrabold">{kes(e.amount_kes)}</p><p className="text-s16 text-dim">{[dayText(lang, e.incurred_on), e.description, t[`pf_${e.paid_from === 'cash_box' ? 'box' : e.paid_from}`]].filter(Boolean).join(' · ')}</p></Sheet>}
     </Page>
   );
 }
@@ -133,7 +133,7 @@ export function Leseni() {
     <Page title={t.leseni} back sub={t.leseni_hint} right={<button aria-label={t.add} onClick={() => setAdding({ kind: 'business_permit', due: addDays(day, 30), days: '365', who: null })} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Plus size={20} /></button>}>
       <List>{rows.map(({ item, days_left, state }) => <Row key={item.id} icon={<ShieldCheck size={24} className={cx('shrink-0', state === 'overdue' ? 'text-rot' : state === 'ok' ? 'text-leaf' : 'text-ripe')} />} title={nameOf(item)} sub={item.last_done_on ? t.last_done(show(item.last_done_on)) : t.set_date} valueSub={<Pill tone={state === 'overdue' ? 'rot' : state === 'ok' ? 'leaf' : 'ripe'}>{days_left < 0 ? t.overdue_n(-days_left) : days_left > 60 ? show(item.next_due_on) : t.due_in(days_left)}</Pill>} onClick={() => { setOpen(item); setOn(day); setNote(''); setProof(null); }} />)}</List>
       {open && (
-        <Sheet open onClose={() => setOpen(null)} title={nameOf(open)} footer={<Btn big className="w-full" onClick={() => { if (act((d, a) => markCompliance(d, a, open.id, on, note, proof), t.licence_done)) setOpen(null); }}>{t.mark_done}</Btn>}>
+        <Sheet open onClose={() => setOpen(null)} title={nameOf(open)} footer={<Btn big className="w-full" onClick={() => { if (act((d, a) => markCompliance(d, a, open.id, on, note, proof), t.licence_done, true)) setOpen(null); }}>{t.mark_done}</Btn>}>
           <div className="grid gap-4">
             <Field label={t.done_on} hint={t.next_due_calc(show(addDays(on || day, open.interval_days)))}><input type="date" className={inputCls} max={day} value={on} onChange={(e) => setOn(e.target.value || day)} /></Field>
             <Field label={t.note}><input className={inputCls} placeholder={t.licence_no} value={note} onChange={(e) => setNote(e.target.value)} /></Field>

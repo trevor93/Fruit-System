@@ -38,7 +38,7 @@ export function Upotevu() {
     if (!p) return;
     let msg = '';
     const kind = why === 'own_use' || why === 'give' ? why : 'spoil';
-    if (act((d, a) => { const r = recordSpoilage(d, a, { product_id: p.id, qty: n, reason: why, kind, photo, batch_id: batch }); msg = `${pick(lang, p)} ${units(n, p.stock_unit)}${costs && r.lost_kes ? ` · ${t.lost(kes(r.lost_kes))}` : ` · ${t.saved.toLowerCase()}`}`; return r.data; })) { toast(msg, 'warn', () => { void import('@fruit/shared').then(({ undoLast }) => act((d, a) => undoLast(d, a).data, t.undone)); }); close(); }
+    if (act((d, a) => { const r = recordSpoilage(d, a, { product_id: p.id, qty: n, reason: why, kind, photo, batch_id: batch }); msg = `${pick(lang, p)} ${units(n, p.stock_unit)}${costs && r.lost_kes ? ` · ${t.lost(kes(r.lost_kes))}` : ` · ${t.saved.toLowerCase()}`}`; return r.data; }, () => [msg, 'warn'], true)) close();
   };
   return (
     <Page title={t.upotevu} back sub={t.spoil_hint}>

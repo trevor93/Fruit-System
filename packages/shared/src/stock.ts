@@ -16,6 +16,12 @@ function moved(moves: StockMove[]): Map<string, number> {
 export const onHand = (d: FruitData, b: Batch): number => b.qty_in + (moved(d.stock_moves).get(b.id) ?? 0);
 /** The units a batch really brought: the first estimate plus the counted correction. */
 export const received = (d: FruitData, b: Batch): number => b.qty_in + sum(d.stock_moves.filter((m) => m.batch_id === b.id && m.reason === 'counted'), (m) => m.qty);
+/** The batches of purchases that were taken back. */
+export function undoneBatches(d: FruitData): Set<string> {
+  const gone = new Set(d.purchases.filter((p) => p.deleted_at).map((p) => p.id));
+  const lines = new Set(gone.size ? d.purchase_lines.filter((l) => gone.has(l.purchase_id)).map((l) => l.id) : []);
+  return new Set(lines.size ? d.batches.filter((b) => lines.has(b.purchase_line_id ?? '')).map((b) => b.id) : []);
+}
 
 /** Batches with stock, the one to sell first at the top (earliest sell-by, then oldest). */
 export function openBatches(d: FruitData, productId?: string, grade?: string | null): Batch[] {

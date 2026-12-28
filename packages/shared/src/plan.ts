@@ -1,6 +1,6 @@
 // The buying plan for tomorrow (section 7.7): what really sells, minus what is still good, in whole packs.
 import { addDays, businessDay, weekday } from './money';
-import { onHand, received } from './stock';
+import { onHand, received, undoneBatches } from './stock';
 import { biz, type FruitData, type Pack } from './types';
 
 const OUT = new Set(['sale', 'markdown_sale', 'to_cut']);
@@ -21,8 +21,8 @@ export function velocity(d: FruitData, productId: string, forDay: string, window
   const from = addDays(forDay, -window);
   const sold = new Map<string, number>();
   const change = new Map<string, number>();
-  // Days when some was thrown away or lost: then it did not run out by selling.
-  const lost = new Set<string>();
+  // What was thrown away or lost each day, less what came back: such a day did not run out by selling.
+  const lost = new Map<string, number>();
   const bump = (x: Map<string, number>, k: string, v: number) => x.set(k, (x.get(k) ?? 0) + v);
   let stock = 0;
   for (const b of d.batches) {
@@ -34,14 +34,15 @@ export function velocity(d: FruitData, productId: string, forDay: string, window
     if (x.product_id !== productId || !x.batch_id) continue;
     const day = businessDay(x.at, start);
     if (day < from) stock += x.qty; else bump(change, day, x.qty);
-    if (day >= from && OUT.has(x.kind)) bump(sold, day, -x.qty);
-    else if (x.qty < 0) lost.add(day);
+    // A sale that was taken back brings its fruit home: it was not sold.
+    if (day >= from && (OUT.has(x.kind) || (x.kind === 'return' && x.line_id))) bump(sold, day, -x.qty);
+    else if (x.reason !== 'short' && x.reason !== 'counted') bump(lost, day, x.qty);
   }
   const open = new Set(d.sales.map((s) => businessDay(s.created_at, start)));
   const rows: Array<{ day: string; v: number; out: boolean }> = [];
   for (let day = from; day < forDay; day = addDays(day, 1)) {
     stock += change.get(day) ?? 0;
-    if (open.has(day)) rows.push({ day, v: sold.get(day) ?? 0, out: stock <= 0 && (sold.get(day) ?? 0) > 0 && !lost.has(day) });
+    if (open.has(day)) rows.push({ day, v: sold.get(day) ?? 0, out: stock <= 0 && (sold.get(day) ?? 0) > 0 && (lost.get(day) ?? 0) >= 0 });
   }
   const first = rows.findIndex((r) => r.v > 0);
   const used = first < 0 ? [] : rows.slice(first);
@@ -74,12 +75,13 @@ export function buyingPlan(d: FruitData, day: string): BuyPlan {
   const buffer = biz(d).settings.plan_buffer_pct / 100;
   const orders = reserved(d, day);
   const lines: BuyLine[] = [];
+  const undone = undoneBatches(d);
   for (const p of d.products) {
     if (!p.active || p.kind !== 'fruit') continue;
     const v = velocity(d, p.id, day);
     const res = orders.get(p.id) ?? 0;
     const demand = v.perDay * (1 + buffer) + res;
-    const batches = d.batches.filter((b) => b.product_id === p.id);
+    const batches = d.batches.filter((b) => b.product_id === p.id && !undone.has(b.id));
     const usable = batches.filter((b) => b.sell_by >= day).reduce((a, b) => a + Math.max(0, onHand(d, b)), 0);
     const need = Math.ceil(demand - usable);
     if (need <= 0) continue;

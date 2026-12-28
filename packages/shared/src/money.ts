@@ -35,6 +35,8 @@ const minutes = (hm: string) => { const [h, m] = hm.split(':').map(Number) as [n
 export function businessDay(when: string | Date | number, start = '04:30'): string {
   return ymd(new Date(when).getTime() - minutes(start) * 60_000);
 }
+/** The moment a business day began. */
+export const startOf = (day: string, start = '04:30'): string => at(day, start);
 export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 /** 0 = Sunday. */

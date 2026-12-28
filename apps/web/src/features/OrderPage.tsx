@@ -2,7 +2,7 @@
 // live site it talks to /api/shop and /api/orders; before that it works on this phone's own book.
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Clock, MapPin, Minus, Plus } from 'lucide-react';
-import { addDays, businessDay, kes, orderView, placeOrder, shopInfo, sum, waLink, WriteError, type OrderView, type Shop } from '@fruit/shared';
+import { addDays, businessDay, kes, orderView, placeOrder, shopInfo, sum, waLink, wordsOf, type OrderView, type Shop } from '@fruit/shared';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
@@ -77,7 +77,7 @@ export function OrderPage() {
         setDone({ ...orderView(r.order), phone: f.phone });
       }
       window.scrollTo(0, 0);
-    } catch (e) { setError(e instanceof WriteError || e instanceof Error ? (e.message === 'Failed to fetch' ? t.no_network : e.message) : t.try_again); } finally { setBusy(false); }
+    } catch (e) { setError(e instanceof Error ? (e.message === 'Failed to fetch' ? t.no_network : wordsOf(e, lang)) : t.try_again); } finally { setBusy(false); }
   };
   const locate = () => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, pin: `${p.coords.latitude.toFixed(5)},${p.coords.longitude.toFixed(5)}` })), () => setError(t.no_location), { timeout: 12_000 });
   return (

@@ -1,7 +1,7 @@
 // The app's state: the records, who is signed in, language, look, screen. Every write is a pure function from
 // @fruit/shared; the rows it changed are saved on the phone at once and, on the live site, queued for the server.
 import { create } from 'zustand';
-import { allowedActions, businessDay, canUser, diff, emptyData, phoneLetter, undoLast, WriteError, type Action, type Actor, type FruitData, type Lang, type Staff, type SyncOp } from '@fruit/shared';
+import { allowedActions, businessDay, canUser, diff, emptyData, phoneLetter, undoLast, wordsOf, type Action, type Actor, type FruitData, type Lang, type Staff, type SyncOp } from '@fruit/shared';
 import type { ChatMsg } from './chat';
 import { closeTopOverlay, nav, type NavState } from './backstack';
 import { getMeta, loadData, saveOps, setMeta, type Refused } from './db';
@@ -41,7 +41,7 @@ interface State {
   patchChat: (id: number, p: Partial<ChatMsg>) => void;
   clearChat: () => void;
   actor: () => Actor | null;
-  act: (fn: (d: FruitData, a: Actor) => FruitData, ok?: string, undo?: boolean) => boolean;
+  act: (fn: (d: FruitData, a: Actor) => FruitData, ok?: string | (() => [string, Toast['tone']]), undo?: boolean) => boolean;
   /** Replace the records and save what changed (used by act, the assistant and the first setup). */
   commit: (next: FruitData) => void;
   go: (s: Screen, intent?: string | null) => void;
@@ -109,11 +109,14 @@ export const useApp = create<State>((set, get) => ({
     const a = get().actor();
     if (!a) return false;
     try {
-      get().commit(fn(get().data, a));
-      if (ok) get().toast(ok, 'ok', undo ? () => get().act((d, x) => undoLast(d, x).data, get().lang === 'sw' ? 'Imerudishwa' : 'Undone') : undefined);
+      // One moment for every row of this action, so an undo takes back all of it and nothing else.
+      const now = new Date().toISOString();
+      get().commit(fn(get().data, { ...a, now }));
+      const [text, tone] = typeof ok === 'function' ? ok() : [ok, 'ok' as const];
+      if (text) get().toast(text, tone, undo ? () => get().act((d, x) => undoLast(d, x, { at: now }).data, get().lang === 'sw' ? 'Imerudishwa' : 'Undone') : undefined);
       return true;
     } catch (e) {
-      get().toast(e instanceof WriteError || e instanceof Error ? e.message : String(e), 'err');
+      get().toast(wordsOf(e, get().lang), 'err');
       return false;
     }
   },

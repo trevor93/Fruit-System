@@ -1,6 +1,7 @@
 // Debts (section 7.8): the Duka credit ledger with the Hotel System's aging and reminder tone. The same functions serve
 // customers (what they owe) and suppliers (what the owner owes).
 import { daysBetween, kes, ymd } from './money';
+import { undoneRows } from './sales';
 import type { CreditRow, Customer, Lang, Supplier, SupplierRow } from './types';
 
 type Any = CreditRow | SupplierRow;
@@ -57,6 +58,7 @@ export const bucketFor = (days: number): AgeBucket => (days <= 7 ? '0-7' : days 
 function owing<P extends { id: string }>(parties: P[], rows: Any[], idOf: (r: Any) => string, today: string): Owing<P>[] {
   const mine = new Map<string, Any[]>();
   for (const r of rows) mine.set(idOf(r), [...(mine.get(idOf(r)) ?? []), r]);
+  const gone = undoneRows(rows);
   const out: Owing<P>[] = [];
   for (const party of parties) {
     const list = mine.get(party.id) ?? [];
@@ -64,7 +66,7 @@ function owing<P extends { id: string }>(parties: P[], rows: Any[], idOf: (r: An
     if (balance <= 0) continue;
     const oldest = oldestUnpaid(list);
     const oldest_days = oldest ? Math.max(0, daysBetween(ymd(oldest), today)) : 0;
-    const lastPay = list.filter((r) => r.type === 'payment').map((r) => r.created_at).sort().pop();
+    const lastPay = list.filter((r) => r.type === 'payment' && !gone.has(r.id)).map((r) => r.created_at).sort().pop();
     const last_payment_days = lastPay ? Math.max(0, daysBetween(ymd(lastPay), today)) : null;
     out.push({ party, balance, oldest_days, bucket: bucketFor(oldest_days), last_payment_days, tone: escalationLevel(last_payment_days ?? oldest_days) });
   }

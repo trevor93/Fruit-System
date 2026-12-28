@@ -49,7 +49,7 @@ export function Mpesa() {
               <Card key={x.id} className={bad ? '!border-rot' : ''}>
                 <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-s16 font-bold">{x.payer_name || x.phone || t.unknown_payer}</p><p className="text-s14 text-dim">{x.provider_tx_id} · {hhmm(x.tx_time)}{x.account_ref ? ` · ${x.account_ref}` : ''}</p></div><span className="narrow shrink-0 whitespace-nowrap text-s28 font-extrabold">{kes(x.amount_kes)}</span></div>
                 {bad ? <p className="mt-2 flex items-start gap-2 text-s16 text-rot"><AlertTriangle size={20} className="mt-0.5 shrink-0" />{t.suspicious_hint}</p> : <p className="mt-2 text-s16">{m.type === 'none' ? t.no_guess : t.looks_like(what(m))}</p>}
-                <div className="mt-3 flex flex-wrap gap-2">{!bad && m.type !== 'none' && <Btn onClick={() => act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok)}>{t.yes_match}</Btn>}<Btn tone="plain" onClick={() => setPick(x)}>{t.choose}</Btn><Btn tone="quiet" onClick={() => act((d, a) => ignoreTxn(d, a, x.id), t.set_aside)}>{t.not_ours}</Btn></div>
+                <div className="mt-3 flex flex-wrap gap-2">{!bad && m.type !== 'none' && <Btn onClick={() => act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok, true)}>{t.yes_match}</Btn>}<Btn tone="plain" onClick={() => setPick(x)}>{t.choose}</Btn><Btn tone="quiet" onClick={() => act((d, a) => ignoreTxn(d, a, x.id), t.set_aside, true)}>{t.not_ours}</Btn></div>
               </Card>
             ); })}
             {!!pending.length && <><H2>{t.waiting_mpesa}</H2><List>{pending.slice(-20).reverse().map((s) => <Row key={s.id} title={kes(s.mpesa_kes)} sub={`${ymd(s.created_at)} ${hhmm(s.created_at)} · ${data.staff.find((p) => p.id === s.staff_id)?.name ?? ''}`} valueSub={<Pill tone="ripe">{t.not_seen}</Pill>} />)}</List></>}
@@ -72,7 +72,7 @@ function PickSheet({ x, onClose }: { x: MpesaTxn; onClose: () => void }) {
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const bal = balances(data.credit_ledger);
-  const use = (m: Match) => { if (act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok)) onClose(); };
+  const use = (m: Match) => { if (act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok, true)) onClose(); };
   const orders = data.orders.filter(isUnpaid).slice(-15).reverse();
   const people = data.customers.filter((c) => (bal.get(c.id) ?? 0) > 0);
   const sales = data.sales.filter((s) => s.mpesa_status === 'pending' && s.status === 'complete').slice(-15).reverse();

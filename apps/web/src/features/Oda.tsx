@@ -80,9 +80,9 @@ function OrderSheet({ id, onClose }: { id: string | null; onClose: () => void })
   return (
     <Sheet open onClose={onClose} title={`${o.code} · ${c?.name ?? ''}`} footer={
       <div className="grid gap-2">
-        {next.map(([s, label]) => <Btn key={s} big onClick={() => { if (act((d, a) => setOrderStatus(d, a, o.id, s), t[`st_${s}`]) && !isOpen({ ...o, status: s }) && !isUnpaid(o)) onClose(); }}><PackageCheck size={22} />{label}</Btn>)}
+        {next.map(([s, label]) => <Btn key={s} big onClick={() => { if (act((d, a) => setOrderStatus(d, a, o.id, s), t[`st_${s}`], true) && !isOpen({ ...o, status: s }) && !isUnpaid(o)) onClose(); }}><PackageCheck size={22} />{label}</Btn>)}
         {isUnpaid(o) && <Btn big={!next.length} tone={next.length ? 'plain' : 'leaf'} onClick={() => setPay(!pay)}>{t.mark_paid}</Btn>}
-        {pay && <div className="grid grid-cols-2 gap-2">{(['cash', 'mpesa'] as PayMethod[]).map((m) => <Btn key={m} tone="leaf" onClick={() => { if (act((d, a) => payOrder(d, a, o.id, m), t.payment_ok)) { setPay(false); onClose(); } }}>{m === 'cash' ? <Banknote size={20} /> : <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span>}{m === 'cash' ? t.cash : t.mpesa}</Btn>)}</div>}
+        {pay && <div className="grid grid-cols-2 gap-2">{(['cash', 'mpesa'] as PayMethod[]).map((m) => <Btn key={m} tone="leaf" onClick={() => { if (act((d, a) => payOrder(d, a, o.id, m), t.payment_ok, true)) { setPay(false); onClose(); } }}>{m === 'cash' ? <Banknote size={20} /> : <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span>}{m === 'cash' ? t.cash : t.mpesa}</Btn>)}</div>}
       </div>}>
       <div className="flex items-center gap-2"><Pill tone={ST_TONE[o.status]}>{t[`st_${o.status}`]}</Pill><Pill tone={isUnpaid(o) ? 'rot' : 'leaf'}>{isUnpaid(o) ? (o.payment_status === 'on_credit' ? t.credit : t.unpaid) : t.paid}</Pill><span className="ml-auto text-s14 text-dim">{dayName(t, lang, o.scheduled_for, day)}, {windowTime(o.window)}</span></div>
       <div className="mt-3 divide-y divide-line border-y border-line">
@@ -98,7 +98,7 @@ function OrderSheet({ id, onClose }: { id: string | null; onClose: () => void })
         {!o.pickup && <a href={mapLink(o)} target="_blank" rel="noreferrer" className="nm-btn nm-btn-touch nm-btn-outline"><MapPin size={18} />{t.map}</a>}
       </div>
       {can('assign') || can('orders') ? !o.pickup && isOpen(o) && !!riders.length && <Field label={t.rider} group className="mt-4"><Chips label={t.rider} value={o.rider_id ?? 'none'} onChange={(v) => act((d, a) => assignRider(d, a, o.id, v === 'none' ? null : v), t.saved)} options={[{ value: 'none', label: t.nobody }, ...riders.map((r) => ({ value: r.id, label: r.name.split(' ')[0] ?? r.name }))]} /></Field> : null}
-      {isOpen(o) && <button onClick={() => (sure ? act((d, a) => setOrderStatus(d, a, o.id, 'cancelled'), t.st_cancelled) && onClose() : setSure(true))} className="mt-4 min-h-[48px] text-s16 font-bold text-rot">{sure ? t.cancel_sure : t.cancel_order}</button>}
+      {isOpen(o) && <button onClick={() => (sure ? act((d, a) => setOrderStatus(d, a, o.id, 'cancelled'), t.st_cancelled, true) && onClose() : setSure(true))} className="mt-4 min-h-[48px] text-s16 font-bold text-rot">{sure ? t.cancel_sure : t.cancel_order}</button>}
     </Sheet>
   );
 }
@@ -178,10 +178,10 @@ function Rider() {
               <p className="mt-1 text-s14 text-dim">{o.items.map((i) => `${i.qty} × ${i.label}`).join(', ')}</p>
               <div className="mt-3 grid grid-cols-2 gap-2">{c?.phone && <a href={`tel:+${c.phone}`} className="nm-btn nm-btn-touch nm-btn-outline"><Phone size={18} />{t.call_short}</a>}<a href={mapLink(o)} target="_blank" rel="noreferrer" className="nm-btn nm-btn-touch nm-btn-outline"><MapPin size={18} />{t.map}</a></div>
               <div className="mt-2 grid grid-cols-2 gap-2">
-                <button disabled={there} onClick={() => act((d, a) => setOrderStatus(d, a, o.id, 'delivered'), t.st_delivered)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-panel bg-orange text-s20 shadow-2 font-extrabold text-black disabled:opacity-40"><Check size={26} strokeWidth={3} />{t.arrived}</button>
+                <button disabled={there} onClick={() => act((d, a) => setOrderStatus(d, a, o.id, 'delivered'), t.st_delivered, true)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-panel bg-orange text-s20 shadow-2 font-extrabold text-black disabled:opacity-40"><Check size={26} strokeWidth={3} />{t.arrived}</button>
                 <button disabled={!isUnpaid(o)} onClick={() => setPaying(paying === o.id ? null : o.id)} className="press flex min-h-[88px] flex-col items-center justify-center gap-1 rounded-panel bg-[var(--success)] shadow-2 text-s20 font-extrabold text-black disabled:opacity-40"><Banknote size={26} />{isUnpaid(o) ? t.they_paid : t.paid}</button>
               </div>
-              {paying === o.id && isUnpaid(o) && <div className="mt-2 grid grid-cols-2 gap-2">{(['cash', 'mpesa'] as PayMethod[]).map((m) => <Btn key={m} big tone="plain" onClick={() => { if (act((d, a) => payOrder(d, a, o.id, m), t.payment_ok)) setPaying(null); }}>{m === 'mpesa' && <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span>}{m === 'cash' ? t.cash : t.mpesa}</Btn>)}</div>}
+              {paying === o.id && isUnpaid(o) && <div className="mt-2 grid grid-cols-2 gap-2">{(['cash', 'mpesa'] as PayMethod[]).map((m) => <Btn key={m} big tone="plain" onClick={() => { if (act((d, a) => payOrder(d, a, o.id, m), t.payment_ok, true)) setPaying(null); }}>{m === 'mpesa' && <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span>}{m === 'cash' ? t.cash : t.mpesa}</Btn>)}</div>}
             </article>
           );
         })}

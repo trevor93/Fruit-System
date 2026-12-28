@@ -52,7 +52,7 @@ export function brief(d: FruitData, kind: BriefKind, now: Date, lang: Lang): str
   }
   const closes = d.cash_sessions.filter((c) => c.day === today && c.status === 'closed');
   const variance = sum(closes, (c) => c.variance_kes);
-  const count = d.stock_counts.filter((c) => businessDay(c.counted_at, start) === today).pop();
+  const count = d.stock_counts.filter((c) => c.lines.length && businessDay(c.counted_at, start) === today).pop();
   const gap = count ? countAlarm(d, count) : null;
   const gone = count ? missingIn(d, count, lang) : '';
   const plan = buyingPlan(d, addDays(today, 1));

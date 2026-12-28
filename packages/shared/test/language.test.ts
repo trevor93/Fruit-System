@@ -58,6 +58,13 @@ describe('the 25 utterances (9.4), as tool calls', () => {
     ['How much did we sell yesterday?', 'get_summary', { period: 'yesterday' }],
     ['Which fruit spoils the most?', 'get_spoilage', {}],
   ])('%s', (s, tool, args) => { const c = call(s); expect(c.tool).toBe(tool); expect(c.args).toMatchObject(args); });
+  it('knows who bought: the stall, or a customer', () => {
+    expect(call('Mama Achieng bought 3 mangoes')).toMatchObject({ tool: 'record_sale', args: { customer: 'Mama Achieng', items: [{ product: 'Mango', qty: 3 }], method: 'cash' } });
+    expect(call('Baba Kevin bought 2 heaps of mangoes on credit')).toMatchObject({ tool: 'add_debt', args: { customer: 'Baba Kevin', items: [{ product: 'Mango', qty: 2 }] } });
+    expect(call('Baba Kevin took 2 heaps of mangoes on credit')).toMatchObject({ tool: 'add_debt', args: { customer: 'Baba Kevin' } });
+    expect(call('Mama Achieng amechukua embe tatu kwa deni')).toMatchObject({ tool: 'add_debt', args: { customer: 'Mama Achieng', items: [{ product: 'Mango', qty: 3 }] } });
+    for (const s of ['I bought 3 mangoes for 90', 'Today we bought 3 mangoes for 90', 'Asha bought 2 crates of mangoes for 3000', 'Bought 8 watermelons for 1440', 'Nimenunua embe tatu kwa tisini']) expect(call(s).tool, s).toBe('record_purchase');
+  });
   it('understands the same in English', () => {
     expect(call('I sold 3 heaps of mangoes')).toMatchObject({ tool: 'record_sale', args: { items: [{ product: 'Mango', unit: 'heap', qty: 3 }], method: 'cash' } });
     expect(call('We bought 2 crates of mangoes for 3000, transport 200')).toMatchObject({ tool: 'record_purchase', args: { lines: [{ product: 'Mango', packs: 2, cost_kes: 3000 }], transport_kes: 200 } });

@@ -14,7 +14,7 @@ export interface SpokenItem { product: string; unit?: ItemKind; pack?: Pack; qty
 export interface Vocab { name: string; words: string[] }
 export const BASE_VOCAB: Vocab[] = CATALOGUE.map((c) => ({ name: c.name_en, words: c.words }));
 
-const SW_HINT = /\b(ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|weka|andika|tumeuza|nimeuza|nimenunua|tumenunua|fungu|kreti|nusu|robo|embe|ndizi|parachichi|machungwa|zabibu|imeoza|zimeoza|amelipa|ripoti|habari|funga|siku|matumizi|upotevu|uza|punguza|ngapi|lini|mwezi|wiki|wote|soko|asante|mambo|niaje|sasa)\b/i;
+const SW_HINT = /\b(ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|weka|andika|tumeuza|nimeuza|nimenunua|tumenunua|fungu|kreti|nusu|robo|embe|ndizi|parachichi|machungwa|zabibu|imeoza|zimeoza|amelipa|ripoti|habari|funga|siku|matumizi|upotevu|uza|punguza|ngapi|lini|mwezi|wiki|wote|soko|asante|mambo|niaje|sasa|futa|rudisha|ondoa|shusha|oda|msaada|nisaidie|amechukua|anachukua|ndiyo|hapana)\b/i;
 export const detectLang = (t: string): Lang => (SW_HINT.test(t) ? 'sw' : 'en');
 
 const UNIT: Array<[RegExp, ItemKind]> = [
@@ -233,7 +233,9 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   if (/(oda|orders?)\b/.test(t) && question && !/^(andika|weka)/.test(t)) return call('list_orders', { date: addDays(businessDay(now), dayOffset(t, now) ?? 0) });
 
   if (/^(funga (siku|leo|hesabu))|^close (the )?(day|stall)/.test(t)) return call('start_close');
-  if (/^(futa|ondoa|undo|rudisha)\b|\bundo\b|mauzo ya mwisho/.test(t)) return call('undo_last_action');
+  const code = t.match(/\btm[-\s]?(\d{3,6}[a-z]?)\b/);
+  // "Futa oda TM-1041" cancels that order, "rudisha bei ya kawaida" is about a price: neither takes back the last thing done.
+  if (/\bundo\b|^(cancel|delete|remove|take back) (that|it|the last)\b/.test(t) || (/^(futa|ondoa|rudisha)\b/.test(t) && !code && !/\bbei\b/.test(t) && !items().some((i) => i.product))) return call('undo_last_action', /\b(sale|mauzo)\b/.test(t) ? { what: 'sale' } : {});
 
   if (/(punguza bei|mark ?down|(reduce|lower|cut) the price)/.test(t)) {
     const pr = productIn(t, vocab);
@@ -245,10 +247,9 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
     const i = parseItems(t.slice(0, t.length).split(/\s+/).join(' '), vocab)[0];
     return call('set_price', { item: i?.product ?? '', unit: i?.unit ?? (/\b(fungu|heap)\b/.test(t) ? 'heap' : undefined), price_kes: last.value });
   }
-  const code = t.match(/\btm[-\s]?(\d{3,6}[a-z]?)\b/);
   if (code) {
     const paid = /(amelipwa|amelipa|imelipwa|\bpaid\b)/.test(t);
-    const status = /(imefika|imepelekwa|amepeleka|delivered)/.test(t) ? 'delivered' : /(imechukuliwa|collected|picked up)/.test(t) ? 'collected' : /(imepakiwa|packed)/.test(t) ? 'packed' : /(njiani|on the way)/.test(t) ? 'on_the_way' : /(cancel|futwa|ghairi)/.test(t) ? 'cancelled' : undefined;
+    const status = /(imefika|imepelekwa|amepeleka|delivered)/.test(t) ? 'delivered' : /(imechukuliwa|collected|picked up)/.test(t) ? 'collected' : /(imepakiwa|packed)/.test(t) ? 'packed' : /(njiani|on the way)/.test(t) ? 'on_the_way' : /(cancel|futwa|futa\b|ghairi)/.test(t) ? 'cancelled' : undefined;
     return call('update_order', { code: `TM-${code[1]!.toUpperCase()}`, status, paid: paid || undefined, method: paid ? payMethod(t) : undefined });
   }
 
@@ -266,7 +267,10 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   }
   if (/(nimehesabu|tumehesabu|\bcounted\b)/.test(t)) return call('record_stock_count', { lines: items().map((i) => ({ product: i.product, ...said(i.grams, i.qty) })) });
 
-  if (/(nimenunua|tumenunua|\bbought\b|\bpurchased\b)/.test(t) && items().some((i) => i.product)) {
+  // "Mama Achieng bought 3 mangoes" is a sale to her; "I bought 3 crates" and "Asha bought 2 crates" are purchases.
+  const before = t.match(/^(.+?)\s(?:bought|purchased|amenunua)\b/)?.[1] ?? '';
+  const buyer = before && !/\b(i|we|today|yesterday|morning|just|then)\b/.test(before) && !items().some((i) => i.pack) ? title(before) : null;
+  if (!buyer && /(nimenunua|tumenunua|\bbought\b|\bpurchased\b)/.test(t) && items().some((i) => i.product)) {
     const parts = t.split(/,(?!\d{3})/);
     const side = (re: RegExp) => { const p = parts.find((x) => re.test(x) && !items0(x)); const n = p ? findNumbers(p) : []; return n[n.length - 1]?.value; };
     const items0 = (x: string) => parseItems(x, vocab).some((i) => i.product);
@@ -292,9 +296,10 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   }
   if (/\b(deni|credit|mkopo|kopesha)\b/.test(t)) {
     const its = items().filter((i) => i.product);
-    return call('add_debt', { customer: nameAfter(text, /(deni\s+(ya|la|kwa)|credit\s+(for|to)|mkopo\s+(wa|kwa)|kopesha)\s+/i, vocab) ?? '', ...(its.length ? { items: its } : { amount_kes: last?.value }) });
+    return call('add_debt', { customer: nameAfter(text, /(deni\s+(ya|la|kwa)|credit\s+(for|to)|mkopo\s+(wa|kwa)|kopesha)\s+/i, vocab) ?? nameBefore(text, /\s(took|takes|has taken|amechukua|anachukua|bought|amenunua)\b/i) ?? '', ...(its.length ? { items: its } : { amount_kes: last?.value }) });
   }
   const its = items().filter((i) => i.product);
+  if (buyer && its.length) return call('record_sale', { items: its, method: payMethod(t), customer: buyer });
   if (its.length && (nums.length || its.some((i) => i.grams) || /(nimeuza|tumeuza|\bsold\b|\buza\b|\bsell\b)/.test(t))) return call('record_sale', { items: its, method: payMethod(t) });
   return call('unknown', { text });
 }

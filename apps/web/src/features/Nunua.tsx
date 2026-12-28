@@ -51,7 +51,7 @@ export function Nunua() {
     const ok = act((d, a) => recordPurchase(d, a, {
       supplier_id: supplier, method, transport_kes: numOf(transport), fees_kes: numOf(fees), from_box: box, paid_kes: method === 'credit' || took ? numOf(paid) : undefined,
       lines: lines.map((l) => { const p = d.products.find((x) => x.id === l.product_id)!; return { product_id: l.product_id, packs: l.packs, pack: l.pack, qty: l.qty || l.pack === 'piece' ? unitsOf(l, p) : null, cost_kes: numOf(l.cost), ripeness: l.ripeness, grade: l.grade || null }; }),
-    }).data, t.bought_ok);
+    }).data, t.bought_ok, true);
     if (ok) { setLines([]); setTransport(''); setFees(''); setPaid(''); go('stoo'); }
   };
 
@@ -151,7 +151,7 @@ function PriceSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const [v, setV] = useState<Record<string, string>>(() => (lines.length === 1 && p.paid_kes ? { [lines[0]!.id]: String(p.paid_kes) } : {}));
   const [transport, setTransport] = useState(String(p.transport_kes || ''));
   return (
-    <Sheet open onClose={onClose} title={t.add_price} footer={<Btn big className="w-full" disabled={!lines.every((l) => numOf(v[l.id] ?? '') > 0)} onClick={() => { if (act((d, a) => pricePurchase(d, a, id, Object.fromEntries(lines.map((l) => [l.id, numOf(v[l.id] ?? '')])), { transport_kes: numOf(transport) }), t.saved)) onClose(); }}>{t.save}</Btn>}>
+    <Sheet open onClose={onClose} title={t.add_price} footer={<Btn big className="w-full" disabled={!lines.every((l) => numOf(v[l.id] ?? '') > 0)} onClick={() => { if (act((d, a) => pricePurchase(d, a, id, Object.fromEntries(lines.map((l) => [l.id, numOf(v[l.id] ?? '')])), { transport_kes: numOf(transport) }), t.saved, true)) onClose(); }}>{t.save}</Btn>}>
       <div className="grid gap-3">
         {p.from_box && p.paid_kes > 0 && <p className="text-s16">{t.seller_took(data.staff.find((s) => s.id === p.staff_id)?.name ?? '', kes(p.paid_kes))}</p>}
         {lines.map((l) => <Field key={l.id} label={`${pick(lang, data.products.find((x) => x.id === l.product_id))}, ${bought(data, l, lang)}`}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={v[l.id] ?? ''} onChange={(e) => setV({ ...v, [l.id]: e.target.value })} /></Field>)}

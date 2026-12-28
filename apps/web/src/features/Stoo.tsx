@@ -113,7 +113,7 @@ function ProductSheet({ p, onClose }: { p: Product | undefined; onClose: () => v
       </Sheet>
       <MarkdownSheet batch={mark} advice={mark ? markdownAdvice(data, mark, day, perDay, b.settings.markdown_step_pct) : null} onClose={() => setMark(null)} />
       {counting && (
-        <Sheet open onClose={() => { setCounting(null); setV(''); }} title={t.count_batch_title(pick(lang, p))} footer={<Btn big className="w-full" disabled={!toUnits(v, p)} onClick={() => { if (act((d, a) => countReceived(d, a, counting.id, toUnits(v, p)), t.counted_ok)) { setCounting(null); setV(''); } }}>{t.save}</Btn>}>
+        <Sheet open onClose={() => { setCounting(null); setV(''); }} title={t.count_batch_title(pick(lang, p))} footer={<Btn big className="w-full" disabled={!toUnits(v, p)} onClick={() => { if (act((d, a) => countReceived(d, a, counting.id, toUnits(v, p)), t.counted_ok, true)) { setCounting(null); setV(''); } }}>{t.save}</Btn>}>
           <p className="text-s16 text-dim">{t.count_batch_hint}</p>
           <Figure value={v} unit={p.stock_unit === 'gram' ? 'kg' : undefined} /><Keypad value={v} onChange={setV} dot={p.stock_unit === 'gram'} max={5} />
         </Sheet>
@@ -128,7 +128,6 @@ export function CountSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const lang = useApp((s) => s.lang);
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
-  const toast = useApp((s) => s.toast);
   const can = useCan();
   const [v, setV] = useState<Record<string, string>>({});
   if (!open) return null;
@@ -144,7 +143,7 @@ export function CountSheet({ open, onClose }: { open: boolean; onClose: () => vo
       gone = missingIn(d, c, lang);
       msg = [gone && `${t.count_missing(gone, can('see_costs') && r.missing_kes ? kes(r.missing_kes) : '')}.`, more && t.count_extra(more)].filter(Boolean).join(' ') || t.count_good;
       return r.data;
-    })) { toast(msg, gone ? 'warn' : 'ok'); setV({}); onClose(); }
+    }, () => [msg, gone ? 'warn' : 'ok'], true)) { setV({}); onClose(); }
   };
   return (
     <Sheet open onClose={onClose} title={t.count_title} footer={<Btn big className="w-full" disabled={!lines.length} onClick={save}>{t.save_count(lines.length)}</Btn>}>

@@ -28,8 +28,8 @@ export function MarkdownSheet({ batch, advice, onClose }: { batch: Batch | null;
   return (
     <Sheet open onClose={close} title={t.markdown_title(pick(lang, p))} footer={
       <div className="grid grid-cols-2 gap-2">
-        {batch.markdown_unit_kes_milli ? <Btn tone="plain" onClick={() => { if (act((d, a) => markDown(d, a, batch.id, null), t.markdown_off_done)) close(); }}>{t.markdown_off}</Btn> : <Btn tone="plain" onClick={close}>{t.cancel}</Btn>}
-        <Btn disabled={!numOf(value)} onClick={() => { if (act((d, a) => markDown(d, a, batch.id, Math.round((numOf(value) * 1000) / q), below), t.markdown_done)) close(); }}>{below ? t.sell_below_cost : t.mark_down}</Btn>
+        {batch.markdown_unit_kes_milli ? <Btn tone="plain" onClick={() => { if (act((d, a) => markDown(d, a, batch.id, null), t.markdown_off_done, true)) close(); }}>{t.markdown_off}</Btn> : <Btn tone="plain" onClick={close}>{t.cancel}</Btn>}
+        <Btn disabled={!numOf(value)} onClick={() => { if (act((d, a) => markDown(d, a, batch.id, Math.round((numOf(value) * 1000) / q), below), t.markdown_done, true)) close(); }}>{below ? t.sell_below_cost : t.mark_down}</Btn>
       </div>}>
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-3"><FruitArt k={artKey(p)} photo={p.photo} size={44} /><span className="text-s16 text-dim">{t.left_in_batch(units(onHand(data, batch), p.stock_unit))}</span></span>
@@ -55,7 +55,7 @@ export function CupsSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const close = () => { setN(''); setId(null); onClose(); };
   const name = (i: PriceItem) => pick(lang, data.products.find((p) => p.id === i.product_id)) || i.label;
   return (
-    <Sheet open={open} onClose={close} title={t.cups_title} footer={items.length ? <Btn big className="w-full" disabled={!item || !numOf(n)} onClick={() => { if (item && act((d, a) => makeCups(d, a, item.id, numOf(n)).data, t.cups_done(numOf(n)))) close(); }}>{t.cups_save}</Btn> : undefined}>
+    <Sheet open={open} onClose={close} title={t.cups_title} footer={items.length ? <Btn big className="w-full" disabled={!item || !numOf(n)} onClick={() => { if (item && act((d, a) => makeCups(d, a, item.id, numOf(n)).data, t.cups_done(numOf(n)), true)) close(); }}>{t.cups_save}</Btn> : undefined}>
       {!items.length ? <p className="text-s16 text-dim">{t.cups_none}</p> : (
         <div className="grid gap-4">
           <Field label={t.which_cup} group><Chips label={t.which_cup} value={item?.id ?? null} onChange={setId} options={items.map((i) => ({ value: i.id, label: name(i) }))} /></Field>

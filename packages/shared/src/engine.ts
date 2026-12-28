@@ -1,38 +1,42 @@
 // Every write, as a pure function: (data, actor, input) → new data. The screens, the offline assistant and the MCP
 // server call the same functions, so a sale is a sale wherever it was made. Corrections are new rows, never edits.
-import { businessDay, kes, round5, sum, uid, unitPrice, units as showUnits } from './money';
+import { businessDay, startOf, kes, round5, sum, uid, unitPrice, units as showUnits } from './money';
 import { can, canUndo, canUser, type Action } from './permissions';
 import { balances, creditCheck, paymentCheck, supplierBalances } from './ledger';
 import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './mpesa';
-import { named } from './catalogue';
+import { amountOf, named } from './catalogue';
 import { nextDue } from './compliance';
-import { liveSales, orderMap } from './sales';
+import { liveSales, orderMap, undoneRows } from './sales';
 import { dates, fifo, landedCosts, onHand, openBatches, priceFrom, productOnHand, received, unitMilli, type Draw, type Ripeness } from './stock';
 import { dayMoney, expectedNow } from './cash';
 import {
-  biz, type Batch, type Business, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Order,
+  biz, type Batch, type Business, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Lang, type Order,
   type OrderItem, type OrderStatus, type Pack, type PayMethod, type PriceItem, type Product, type Recipe, type Role, type Sale, type SaleLine, type Staff,
   type StockMove, type StockUnit, type Supplier, type SupplierRow, type Table,
 } from './types';
 
 /** `letter`: the phone's own letter, which ends the order codes it gives. */
 export interface Actor { id: ID | null; role: Role; kind: 'staff' | 'assistant' | 'system'; permissions?: Staff['permissions']; now?: string; letter?: string }
+/** `message` is English; `sw` says the same in Kiswahili. Screens and the assistant show `wordsOf`. */
 export class WriteError extends Error {
-  constructor(public code: string, message: string, public extra?: number) { super(message); }
+  constructor(public code: string, message: string, public sw: string, public extra?: number) { super(message); }
 }
-const fail = (code: string, message: string, extra?: number): never => { throw new WriteError(code, message, extra); };
+export const wordsOf = (e: unknown, lang: Lang): string => (e instanceof WriteError && lang === 'sw' ? e.sw : e instanceof Error ? e.message : String(e));
+const fail = (code: string, message: string, sw: string, extra?: number): never => { throw new WriteError(code, message, sw, extra); };
+/** What a message is about, in both languages. */
+type Named = [en: string, sw: string];
 const need = (a: Actor, action: Action) => {
-  if (a.role !== 'owner' && !canUser({ role: a.role, permissions: a.permissions ?? {}, active: true }, action)) fail('not_allowed', 'Only the owner can do this.');
+  if (a.role !== 'owner' && !canUser({ role: a.role, permissions: a.permissions ?? {}, active: true }, action)) fail('not_allowed', 'Only the owner can do this.', 'Ni mmiliki tu anayeweza kufanya hivi.');
 };
 const now = (a: Actor) => a.now ?? new Date().toISOString();
 const base = (a: Actor) => ({ id: uid(), created_at: now(a) });
 type Row<T extends Table> = FruitData[T][number];
 export const add = <T extends Table>(d: FruitData, t: T, ...rows: Row<T>[]): FruitData => (rows.length ? { ...d, [t]: [...(d[t] as Row<T>[]), ...rows] } : d);
 export const patch = <T extends Table>(d: FruitData, t: T, id: ID, p: Partial<Row<T>>): FruitData => ({ ...d, [t]: (d[t] as Row<T>[]).map((r) => (r.id === id ? { ...r, ...p } : r)) });
-const find = <T extends Table>(d: FruitData, t: T, id: ID | null | undefined, what: string): Row<T> => (d[t] as Row<T>[]).find((r) => r.id === id) ?? fail('not_found', `${what} was not found.`);
+const find = <T extends Table>(d: FruitData, t: T, id: ID | null | undefined, what: Named): Row<T> => (d[t] as Row<T>[]).find((r) => r.id === id) ?? fail('not_found', `${what[0]} was not found.`, `Sikupata ${what[1]}.`);
 export const audit = (d: FruitData, a: Actor, action: string, entity: string, entity_id: ID | null, diff: unknown = null): FruitData =>
   add(d, 'audit_log', { ...base(a), actor_id: a.id, actor_kind: a.kind, action, entity, entity_id, diff });
-const whole = (n: number, what: string, min = 1): number => (Number.isFinite(n) && Math.round(n) >= min ? Math.round(n) : fail('bad_number', `${what} must be ${min} or more.`));
+const whole = (n: number, what: Named, min = 1): number => (Number.isFinite(n) && Math.round(n) >= min ? Math.round(n) : fail('bad_number', `${what[0]} must be ${min} or more.`, `${what[1]}: andika ${min} au zaidi.`));
 
 const move = (a: Actor, x: Pick<StockMove, 'product_id' | 'kind' | 'qty'> & Partial<StockMove>): StockMove => ({
   ...base(a), batch_id: null, ref_type: null, ref_id: null, line_id: null, reason: null, photo_path: null, staff_id: a.id, at: now(a), note: null, ...x,
@@ -57,18 +61,18 @@ export interface SaleItem {
 }
 export interface PricedLine { item: PriceItem; label: string; qty_items: number; units: number; unit_price_kes: number; line_kes: number; grams: number | null; batch: Batch | null; markdown: boolean }
 export function priceLine(d: FruitData, i: SaleItem): PricedLine {
-  const item = find(d, 'price_items', i.price_item_id, 'That item');
+  const item = find(d, 'price_items', i.price_item_id, ['That item', 'bidhaa hiyo']);
   const product = d.products.find((p) => p.id === item.product_id) ?? null;
   const batch = i.batch_id ? d.batches.find((b) => b.id === i.batch_id) ?? null : null;
   const price = priceFrom(item, batch, product?.stock_unit === 'piece' ? product.grams_per_piece_hint : null);
   const markdown = price < item.price_kes;
   if (item.kind === 'weight') {
-    const grams = whole(i.money ? (i.money * item.qty) / price : i.grams ?? item.qty * (i.qty ?? 1), 'The weight');
-    const line_kes = i.money ? whole(i.money, 'The amount') : Math.max(1, Math.round((grams * price) / item.qty));
+    const grams = whole(i.money ? (i.money * item.qty) / price : i.grams ?? item.qty * (i.qty ?? 1), ['The weight', 'Uzito']);
+    const line_kes = i.money ? whole(i.money, ['The amount', 'Kiasi']) : Math.max(1, Math.round((grams * price) / item.qty));
     const units = product?.stock_unit === 'piece' ? Math.max(1, Math.round(grams / (product.grams_per_piece_hint ?? 150))) : grams;
     return { item, label: item.label, qty_items: 1, units, unit_price_kes: price, line_kes, grams, batch, markdown };
   }
-  const n = whole(i.qty ?? 1, 'The number');
+  const n = whole(i.qty ?? 1, ['The number', 'Idadi']);
   return { item, label: item.label, qty_items: n, units: n * item.qty, unit_price_kes: price, line_kes: n * price, grams: null, batch, markdown };
 }
 export interface SaleInput {
@@ -89,15 +93,15 @@ function sellLines(d0: FruitData, a: Actor, sale_id: ID, lines: PricedLine[]): F
 }
 export function recordSale(d0: FruitData, a: Actor, i: SaleInput): { data: FruitData; sale: Sale } {
   need(a, 'sell');
-  if (!i.items.length) fail('empty', 'Add something to sell first.');
+  if (!i.items.length) fail('empty', 'Add something to sell first.', 'Ongeza cha kuuza kwanza.');
   const lines = i.items.map((x) => priceLine(d0, x));
   const total = sum(lines, (l) => l.line_kes);
   const pay = i.method === 'split' ? i.split ?? { cash: 0, mpesa: 0, credit: 0 } : { cash: i.method === 'cash' ? total : 0, mpesa: i.method === 'mpesa' ? total : 0, credit: i.method === 'credit' ? total : 0 };
-  if (pay.cash + pay.mpesa + pay.credit !== total || Math.min(pay.cash, pay.mpesa, pay.credit) < 0) fail('split', `The parts must add up to ${kes(total)}.`);
+  if (pay.cash + pay.mpesa + pay.credit !== total || Math.min(pay.cash, pay.mpesa, pay.credit) < 0) fail('split', `The parts must add up to ${kes(total)}.`, `Sehemu zote lazima zifike ${kes(total)}.`);
   if (pay.credit > 0) {
-    const c = i.customer_id ? find(d0, 'customers', i.customer_id, 'The customer') : fail('need_customer', 'A credit sale needs a customer.');
+    const c = i.customer_id ? find(d0, 'customers', i.customer_id, ['The customer', 'mteja huyo']) : fail('need_customer', 'A credit sale needs a customer.', 'Mauzo ya deni yanahitaji mteja.');
     const chk = creditCheck(balances(d0.credit_ledger).get(c.id) ?? 0, pay.credit, c.credit_limit_kes);
-    if (!chk.ok && !i.allowOverLimit) fail('over_limit', `This takes ${c.name} ${kes(chk.over)} over their limit.`, chk.over);
+    if (!chk.ok && !i.allowOverLimit) fail('over_limit', `This takes ${c.name} ${kes(chk.over)} over their limit.`, `${c.name} atapita kikomo chake kwa ${kes(chk.over)}.`, chk.over);
   }
   const sale: Sale = {
     ...base(a), staff_id: a.id, customer_id: i.customer_id ?? null, order_id: null, amount_kes: total, method: i.method, cash_kes: pay.cash, mpesa_kes: pay.mpesa, credit_kes: pay.credit,
@@ -113,13 +117,13 @@ export function recordSale(d0: FruitData, a: Actor, i: SaleInput): { data: Fruit
 function confirmWaiting(d: FruitData, a: Actor, sale: Sale): FruitData {
   const t = Date.parse(sale.created_at);
   const hit = d.mpesa_txns.find((x) => x.status === 'unmatched' && x.amount_kes === sale.mpesa_kes && Math.abs(Date.parse(x.tx_time) - t) <= 15 * 60_000);
-  return hit ? applyMatch(d, a, hit.id, { type: 'sale', id: sale.id, confidence: 0.85, why: 'amount+time' }) : d;
+  return hit ? applyMatch(d, a, hit.id, { type: 'sale', id: sale.id, confidence: 0.85, why: 'amount+time' }, false) : d;
 }
 export function voidSale(d0: FruitData, a: Actor, id: ID, reason: string): FruitData {
-  const s = find(d0, 'sales', id, 'The sale');
-  if (!liveSales(d0.sales).some((x) => x.id === id)) fail('already', 'This sale is already undone.');
-  if (!canUndo(a.role, s.staff_id, a.id ?? '', s.created_at, Date.parse(now(a)))) fail('too_late', 'You can undo your own sale for two minutes. After that, ask the owner.');
-  if (s.order_id && a.kind !== 'system') fail('order_sale', 'This sale belongs to an order. Cancel the order instead.');
+  const s = find(d0, 'sales', id, ['The sale', 'mauzo hayo']);
+  if (!liveSales(d0.sales).some((x) => x.id === id)) fail('already', 'This sale is already undone.', 'Mauzo haya yameshafutwa.');
+  if (!canUndo(a.role, s.staff_id, a.id ?? '', s.created_at, Date.parse(now(a)))) fail('too_late', 'You can undo your own sale for two minutes. After that, ask the owner.', 'Unaweza kufuta mauzo yako kwa dakika mbili. Baada ya hapo, mwombe mmiliki.');
+  if (s.order_id && a.kind !== 'system') fail('order_sale', 'This sale belongs to an order. Cancel the order instead.', 'Mauzo haya ni ya oda. Ghairi oda badala yake.');
   return undoSale(d0, a, s, reason);
 }
 function undoSale(d0: FruitData, a: Actor, s: Sale, reason: string): FruitData {
@@ -130,6 +134,8 @@ function undoSale(d0: FruitData, a: Actor, s: Sale, reason: string): FruitData {
   const charged = sum(d0.credit_ledger.filter((l) => l.sale_id === s.id), (l) => (l.type === 'payment' ? 0 : l.amount_kes));
   if (charged && s.customer_id) d = add(d, 'credit_ledger', ledgerRow(a, s.customer_id, 'adjustment', -charged, { sale_id: s.id, note: 'void' }));
   if (s.mpesa_txn_id) d = patch(d, 'mpesa_txns', s.mpesa_txn_id, { status: 'unmatched', matched_type: null, matched_id: null, confidence: null });
+  // Cups the sale itself had to make (nobody had written them down) are unmade: the fruit in them goes back too.
+  for (const b of d0.batches.filter((x) => !x.purchase_line_id && x.created_at === s.created_at && d0.sale_lines.some((l) => l.sale_id === s.id && l.product_id === x.product_id))) if (received(d, b) > 0 && onHand(d, b) === received(d, b)) d = undoCups(d, a, b);
   return audit(d, a, 'void', 'sales', s.id, { reason, amount_kes: s.amount_kes });
 }
 export const lastSaleBy = (d: FruitData, staffId: ID | null): Sale | undefined => liveSales(d.sales).filter((s) => !s.order_id && (staffId === null || s.staff_id === staffId)).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
@@ -143,15 +149,15 @@ export interface PurchaseInput {
 }
 export function recordPurchase(d0: FruitData, a: Actor, i: PurchaseInput): { data: FruitData; purchase_id: ID } {
   need(a, 'buy');
-  if (!i.lines.length) fail('empty', 'Add what you bought first.');
+  if (!i.lines.length) fail('empty', 'Add what you bought first.', 'Ongeza ulichonunua kwanza.');
   const owner = a.role === 'owner';
   const priced = owner && i.lines.every((l) => (l.cost_kes ?? 0) > 0);
   const total = sum(i.lines, (l) => l.cost_kes ?? 0);
-  if (i.method === 'credit' && !i.supplier_id) fail('need_supplier', 'Buying on credit needs a supplier.');
+  if (i.method === 'credit' && !i.supplier_id) fail('need_supplier', 'Buying on credit needs a supplier.', 'Kununua kwa deni kunahitaji msambazaji.');
   const paid = i.method === 'credit' ? Math.min(total, Math.max(0, i.paid_kes ?? 0)) : total;
   const from_box = !!i.from_box && i.method !== 'mpesa';
   const took = Math.round(i.paid_kes ?? 0);
-  if (!owner && from_box && took <= 0) fail('need_paid', 'How much cash did you take from the box for the fruit?');
+  if (!owner && from_box && took <= 0) fail('need_paid', 'How much cash did you take from the box for the fruit?', 'Ulichukua pesa ngapi kwenye boksi kununua matunda?');
   const day = businessDay(now(a), biz(d0).business_day_start);
   const p = {
     ...base(a), supplier_id: i.supplier_id ?? null, bought_at: now(a), market: i.market ?? '', transport_kes: Math.round(i.transport_kes ?? 0), fees_kes: Math.round(i.fees_kes ?? 0),
@@ -160,12 +166,12 @@ export function recordPurchase(d0: FruitData, a: Actor, i: PurchaseInput): { dat
   let d = add(d0, 'purchases', p);
   const landed = landedCosts(i.lines.map((l) => ({ cost_kes: l.cost_kes ?? 0 })), p.transport_kes + p.fees_kes);
   i.lines.forEach((l, k) => {
-    const pr = find(d0, 'products', l.product_id, 'The fruit');
-    if (l.pack === 'piece' && pr.stock_unit === 'gram' && !l.qty) fail('need_count', `How many kilos of ${pr.name_en.toLowerCase()}?`);
-    const packs = l.pack === 'piece' ? whole(l.qty ?? l.packs, 'The number') : whole(l.packs, 'The number of packs');
+    const pr = find(d0, 'products', l.product_id, ['The fruit', 'tunda hilo']);
+    if (l.pack === 'piece' && pr.stock_unit === 'gram' && !l.qty) fail('need_count', `How many kilos of ${pr.name_en.toLowerCase()}?`, `Kilo ngapi za ${pr.name_sw.toLowerCase()}?`);
+    const packs = l.pack === 'piece' ? whole(l.qty ?? l.packs, ['The number', 'Idadi']) : whole(l.packs, ['The number of packs', 'Idadi ya vifurushi']);
     const hint = l.pack === 'piece' ? 1 : lastPackSize(d0, pr.id, l.pack) ?? pr.pieces_per_crate_hint;
     const estimated = !l.qty && l.pack !== 'piece';
-    const qty = l.qty ? whole(l.qty, 'The count') : l.pack === 'piece' ? packs : packs * (hint ?? fail('need_count', `How many ${pr.name_en.toLowerCase()} are in one ${l.pack}?`));
+    const qty = l.qty ? whole(l.qty, ['The count', 'Hesabu']) : l.pack === 'piece' ? packs : packs * (hint ?? fail('need_count', `How many ${named(pr, 2)} are in one ${l.pack}?`, `${pr.name_sw} ngapi kwa kila kifurushi?`));
     const line = { ...base(a), purchase_id: p.id, product_id: pr.id, packs: l.pack === 'piece' && pr.stock_unit === 'gram' ? Math.max(1, Math.round(qty / 1000)) : packs, pack: l.pack, qty_received: qty, grade: l.grade ?? null, cost_kes: owner ? Math.round(l.cost_kes ?? 0) : 0, estimated };
     const batch: Batch = {
       ...base(a), product_id: pr.id, purchase_line_id: line.id, received_at: now(a), qty_in: qty, unit_cost_kes_milli: priced ? unitMilli(landed[k] as number, qty) : null,
@@ -186,7 +192,7 @@ function supplierCharge(d: FruitData, a: Actor, supplier: ID, purchase_id: ID, t
 export function lastPackSize(d: FruitData, productId: ID, pack: Pack): number | null {
   for (const l of d.purchase_lines.filter((x) => x.product_id === productId && x.pack === pack && x.packs > 0).sort((x, y) => y.created_at.localeCompare(x.created_at))) {
     const b = d.batches.find((x) => x.purchase_line_id === l.id);
-    if (b && !b.estimated) return Math.max(1, Math.round(received(d, b) / l.packs));
+    if (b && !b.estimated && received(d, b) > 0) return Math.max(1, Math.round(received(d, b) / l.packs));
   }
   return null;
 }
@@ -204,33 +210,33 @@ function recost(d0: FruitData, purchase_id: ID): FruitData {
 /** The owner adds the prices of a purchase a seller recorded. */
 export function pricePurchase(d0: FruitData, a: Actor, purchase_id: ID, costs: Record<ID, number>, x: { transport_kes?: number; fees_kes?: number; paid_kes?: number; method?: PayMethod } = {}): FruitData {
   need(a, 'see_costs');
-  const p = find(d0, 'purchases', purchase_id, 'The purchase');
-  if (p.priced) fail('already', 'This purchase already has its prices.');
+  const p = find(d0, 'purchases', purchase_id, ['The purchase', 'ununuzi huo']);
+  if (p.priced) fail('already', 'This purchase already has its prices.', 'Ununuzi huu tayari una bei zake.');
   let d = d0;
-  for (const l of d0.purchase_lines.filter((y) => y.purchase_id === p.id)) d = patch(d, 'purchase_lines', l.id, { cost_kes: whole(costs[l.id] ?? 0, 'The price') });
+  for (const l of d0.purchase_lines.filter((y) => y.purchase_id === p.id)) d = patch(d, 'purchase_lines', l.id, { cost_kes: whole(costs[l.id] ?? 0, ['The price', 'Bei']) });
   const total = sum(d.purchase_lines.filter((y) => y.purchase_id === p.id), (l) => l.cost_kes);
   const method = x.method ?? p.method;
   // Cash a seller took from the box stays as they said it: that is what the cash check counted.
   const paid = method === 'credit' ? Math.min(total, x.paid_kes ?? 0) : p.from_box && p.paid_kes > 0 ? p.paid_kes : total;
   d = patch(d, 'purchases', p.id, { priced: true, paid_kes: paid, method, transport_kes: x.transport_kes ?? p.transport_kes, fees_kes: x.fees_kes ?? p.fees_kes });
   if (method === 'credit' && p.supplier_id) d = supplierCharge(d, a, p.supplier_id, p.id, total, paid, p.from_box);
-  return audit(recost(d, p.id), a, 'price', 'purchases', p.id, { total });
+  return audit(recost(d, p.id), a, 'price', 'purchases', p.id, { total, was: { priced: false, paid_kes: p.paid_kes, method: p.method, transport_kes: p.transport_kes, fees_kes: p.fees_kes } });
 }
 /** A crate was counted: correct the estimate with a move and work out the cost per piece again. */
 export function countReceived(d0: FruitData, a: Actor, batch_id: ID, counted: number): FruitData {
   need(a, 'count');
-  const b = find(d0, 'batches', batch_id, 'The crate');
-  const delta = whole(counted, 'The count') - received(d0, b);
-  let d = delta ? add(d0, 'stock_moves', move(a, { product_id: b.product_id, batch_id: b.id, kind: 'count_adjust', qty: delta, reason: 'counted' })) : d0;
+  const b = find(d0, 'batches', batch_id, ['The crate', 'kreti hiyo']);
+  const delta = whole(counted, ['The count', 'Hesabu']) - received(d0, b);
+  let d = add(d0, 'stock_moves', move(a, { product_id: b.product_id, batch_id: b.id, kind: 'count_adjust', qty: delta, reason: 'counted' }));
   d = patch(d, 'batches', b.id, { estimated: false });
   const line = d.purchase_lines.find((l) => l.id === b.purchase_line_id);
   return line ? recost(d, line.purchase_id) : d;
 }
 export function paySupplier(d: FruitData, a: Actor, supplier_id: ID, amount: number, method: PayMethod, x: { from_box?: boolean; note?: string } = {}): FruitData {
   need(a, 'suppliers');
-  const s = find(d, 'suppliers', supplier_id, 'The supplier');
+  const s = find(d, 'suppliers', supplier_id, ['The supplier', 'msambazaji huyo']);
   const chk = paymentCheck(supplierBalances(d.supplier_ledger).get(s.id) ?? 0, amount);
-  if (!chk.ok) fail(chk.reason, chk.reason === 'zero' ? 'Type an amount.' : `You owe ${s.name} ${kes(amount - (chk.over ?? 0))}, not more.`);
+  if (!chk.ok) fail(chk.reason, chk.reason === 'zero' ? 'Type an amount.' : `You owe ${s.name} ${kes(amount - (chk.over ?? 0))}, not more.`, chk.reason === 'zero' ? 'Andika kiasi.' : `${s.name} anakudai ${kes(amount - (chk.over ?? 0))}, si zaidi.`);
   return add(d, 'supplier_ledger', supplierRow(a, s.id, 'payment', Math.round(amount), { method, from_box: !!x.from_box, note: x.note ?? null }));
 }
 
@@ -239,10 +245,10 @@ export const SPOIL_REASONS = ['imeoza', 'imepasuka', 'imeliwa', 'imeanguka'] as 
 export type SpoilReason = (typeof SPOIL_REASONS)[number];
 export function recordSpoilage(d: FruitData, a: Actor, i: { product_id: ID; qty: number; reason: string; batch_id?: ID | null; photo?: string | null; kind?: 'spoil' | 'own_use' | 'give' }): { data: FruitData; lost_kes: number | null } {
   need(a, 'spoil');
-  const p = find(d, 'products', i.product_id, 'The fruit');
-  const qty = whole(i.qty, 'The number');
+  const p = find(d, 'products', i.product_id, ['The fruit', 'tunda hilo']);
+  const qty = whole(i.qty, ['The number', 'Idadi']);
   const have = productOnHand(d, p.id);
-  if (qty > have) fail('not_enough', `The book has ${showUnits(have, p.stock_unit)} ${named(p, have)} left, not ${showUnits(qty, p.stock_unit)}.`, have);
+  if (qty > have) fail('not_enough', `The book has ${amountOf(p, have, 'en')} left, not ${showUnits(qty, p.stock_unit)}.`, `Kitabu kina ${amountOf(p, have, 'sw')}, si ${showUnits(qty, p.stock_unit)}.`, have);
   const draws = fifo(d, p.id, qty, { prefer: i.batch_id });
   const known = draws.every((x) => x.batch?.unit_cost_kes_milli);
   const data = takeOut(d, a, draws, { product_id: p.id, reason: i.reason, photo_path: i.photo ?? null }, () => i.kind ?? 'spoil');
@@ -251,20 +257,21 @@ export function recordSpoilage(d: FruitData, a: Actor, i: { product_id: ID; qty:
 /** The new price per stock unit × 1000; null puts the normal price back. Below cost needs the owner to say so. */
 export function markDown(d: FruitData, a: Actor, batch_id: ID, unit_milli: number | null, belowCostOk = false): FruitData {
   need(a, 'markdown');
-  const b = find(d, 'batches', batch_id, 'The batch');
+  const b = find(d, 'batches', batch_id, ['The batch', 'kreti hiyo']);
+  const unit = d.products.find((p) => p.id === b.product_id)?.stock_unit ?? 'piece';
   if (unit_milli !== null) {
-    if (!(unit_milli > 0)) fail('bad_number', 'Type a price.');
-    if (unit_milli < (b.unit_cost_kes_milli ?? 0) && !belowCostOk) fail('below_cost', `This is below what it cost you (${unitPrice(b.unit_cost_kes_milli ?? 0, find(d, 'products', b.product_id, 'The fruit').stock_unit)}).`);
+    if (!(unit_milli > 0)) fail('bad_number', 'Type a price.', 'Andika bei.');
+    if (unit_milli < (b.unit_cost_kes_milli ?? 0) && !belowCostOk) fail('below_cost', `This is below what it cost you (${unitPrice(b.unit_cost_kes_milli ?? 0, unit)}).`, `Hii ni chini ya gharama yako (${unitPrice(b.unit_cost_kes_milli ?? 0, unit, true)}).`);
   }
-  return audit(patch(d, 'batches', b.id, { markdown_unit_kes_milli: unit_milli === null ? null : Math.round(unit_milli) }), a, 'markdown', 'batches', b.id, { unit_milli });
+  return audit(patch(d, 'batches', b.id, { markdown_unit_kes_milli: unit_milli === null ? null : Math.round(unit_milli) }), a, 'markdown', 'batches', b.id, { unit_milli, was: { markdown_unit_kes_milli: b.markdown_unit_kes_milli } });
 }
 /** Prepare cups or jugs: the recipe draws fruit from the oldest batches, and the cups become a batch to sell today. */
 export function makeCups(d0: FruitData, a: Actor, price_item_id: ID, count: number): { data: FruitData; batch_id: ID } {
   need(a, 'cups');
-  const item = find(d0, 'price_items', price_item_id, 'The cup');
-  const n = whole(count, 'The number');
-  const recipe = d0.recipes.find((r) => r.price_item_id === item.id) ?? fail('no_recipe', `${item.label} has no recipe yet. Add one in Settings.`);
-  const product = find(d0, 'products', item.product_id, 'The cup');
+  const item = find(d0, 'price_items', price_item_id, ['The cup', 'kikombe hicho']);
+  const n = whole(count, ['The number', 'Idadi']);
+  const recipe = d0.recipes.find((r) => r.price_item_id === item.id) ?? fail('no_recipe', `${item.label} has no recipe yet. Add one in Settings.`, `${item.label} haina mapishi bado. Yaongeze kwenye Mipangilio.`);
+  const product = find(d0, 'products', item.product_id, ['The cup', 'kikombe hicho']);
   const day = businessDay(now(a), biz(d0).business_day_start);
   const b: Batch = { ...base(a), product_id: product.id, purchase_line_id: null, received_at: now(a), qty_in: n * item.qty, unit_cost_kes_milli: null, ...dates(product, day), grade: null, estimated: false, markdown_unit_kes_milli: null, status: 'fresh' };
   let d = add(d0, 'batches', b);
@@ -292,9 +299,9 @@ export function recordCount(d0: FruitData, a: Actor, lines: CountLine[], note = 
   let value: number | null = 0;
   const extra: ID[] = [];
   const rows = lines.map((l) => {
-    const p = find(d0, 'products', l.product_id, 'The fruit');
+    const p = find(d0, 'products', l.product_id, ['The fruit', 'tunda hilo']);
     const expected = productOnHand(d0, p.id);
-    const counted = whole(l.counted, 'The count', 0);
+    const counted = whole(l.counted, ['The count', 'Hesabu'], 0);
     const gap = expected - counted;
     if (gap > 0) {
       const draws = fifo(d, p.id, gap);
@@ -338,35 +345,35 @@ export function closeDay(d0: FruitData, a: Actor, i: CloseInput): { data: FruitD
 const ledgerRow = (a: Actor, customer_id: ID, type: CreditRow['type'], amount_kes: number, x: Partial<CreditRow> = {}): CreditRow => ({ ...base(a), customer_id, type, amount_kes, sale_id: null, order_id: null, method: null, mpesa_txn_id: null, note: null, created_by: a.id, ...x });
 export function addDebt(d: FruitData, a: Actor, customer_id: ID, amount: number, note = '', allowOverLimit = false): FruitData {
   need(a, 'debt_record');
-  const c = find(d, 'customers', customer_id, 'The customer');
-  const n = whole(amount, 'The amount');
+  const c = find(d, 'customers', customer_id, ['The customer', 'mteja huyo']);
+  const n = whole(amount, ['The amount', 'Kiasi']);
   const chk = creditCheck(balances(d.credit_ledger).get(c.id) ?? 0, n, c.credit_limit_kes);
-  if (!chk.ok && !allowOverLimit) fail('over_limit', `This takes ${c.name} ${kes(chk.over)} over their limit.`, chk.over);
+  if (!chk.ok && !allowOverLimit) fail('over_limit', `This takes ${c.name} ${kes(chk.over)} over their limit.`, `${c.name} atapita kikomo chake kwa ${kes(chk.over)}.`, chk.over);
   return add(d, 'credit_ledger', ledgerRow(a, c.id, 'charge', n, { note: note || null }));
 }
 export function recordPayment(d0: FruitData, a: Actor, customer_id: ID, amount: number, method: PayMethod, x: { mpesa_txn_id?: ID | null } = {}): FruitData {
   need(a, 'debt_pay');
-  const c = find(d0, 'customers', customer_id, 'The customer');
+  const c = find(d0, 'customers', customer_id, ['The customer', 'mteja huyo']);
   const n = Math.round(amount);
   const bal = balances(d0.credit_ledger).get(c.id) ?? 0;
   const chk = paymentCheck(bal, n);
-  if (!chk.ok) fail(chk.reason, chk.reason === 'zero' ? 'Type an amount.' : bal > 0 ? `${c.name} owes ${kes(bal)}, not ${kes(n)}.` : `${c.name} owes nothing.`, bal);
+  if (!chk.ok) fail(chk.reason, chk.reason === 'zero' ? 'Type an amount.' : bal > 0 ? `${c.name} owes ${kes(bal)}, not ${kes(n)}.` : `${c.name} owes nothing.`, chk.reason === 'zero' ? 'Andika kiasi.' : bal > 0 ? `${c.name} anadaiwa ${kes(bal)}, si ${kes(n)}.` : `${c.name} hadaiwi chochote.`, bal);
   let d = add(d0, 'credit_ledger', ledgerRow(a, c.id, 'payment', n, { method, mpesa_txn_id: x.mpesa_txn_id ?? null }));
   // The orders this payment settles stop showing as unpaid.
   let left = bal - n === 0 ? Infinity : n;
   for (const o of unpaidOrders(d0).filter((y) => y.customer_id === c.id && (y.status === 'delivered' || y.status === 'collected'))) {
     if (o.total_kes > left) break;
     left -= o.total_kes;
-    d = patch(d, 'orders', o.id, { payment_status: 'paid', method });
+    d = add(patch(d, 'orders', o.id, { payment_status: 'paid', method }), 'order_events', { ...base(a), order_id: o.id, status: 'paid', at: now(a), by_staff_id: a.id, note: 'debt' });
   }
   return d;
 }
 export function recordExpense(d: FruitData, a: Actor, i: { category: ExpenseCategory; amount_kes: number; description?: string; paid_from?: Expense['paid_from']; supplier_id?: ID | null }): FruitData {
   need(a, 'expenses');
   const day = businessDay(now(a), biz(d).business_day_start);
-  return add(d, 'expenses', { ...base(a), category: i.category, amount_kes: whole(i.amount_kes, 'The amount'), description: i.description ?? '', supplier_id: i.supplier_id ?? null, paid_from: i.paid_from ?? 'cash_box', incurred_on: day, staff_id: a.id, deleted_at: null });
+  return add(d, 'expenses', { ...base(a), category: i.category, amount_kes: whole(i.amount_kes, ['The amount', 'Kiasi']), description: i.description ?? '', supplier_id: i.supplier_id ?? null, paid_from: i.paid_from ?? 'cash_box', incurred_on: day, staff_id: a.id, deleted_at: null });
 }
-export const deleteExpense = (d: FruitData, a: Actor, id: ID): FruitData => { need(a, 'expenses'); return audit(patch(d, 'expenses', find(d, 'expenses', id, 'The expense').id, { deleted_at: now(a) }), a, 'delete', 'expenses', id); };
+export const deleteExpense = (d: FruitData, a: Actor, id: ID): FruitData => { need(a, 'expenses'); return audit(patch(d, 'expenses', find(d, 'expenses', id, ['The expense', 'matumizi hayo']).id, { deleted_at: now(a) }), a, 'delete', 'expenses', id, { was: { deleted_at: null } }); };
 
 // ── Orders ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface OrderInput {
@@ -385,9 +392,9 @@ export function phoneLetter(orders: Pick<Order, 'code'>[], random = Math.random)
 }
 export function orderItems(d: FruitData, items: OrderInput['items']): OrderItem[] {
   return items.map((i) => {
-    const pi = i.price_item_id ? find(d, 'price_items', i.price_item_id, 'That item') : null;
-    const qty = whole(i.qty, 'The number');
-    if (!pi) return { price_item_id: null, label: i.label || 'Fruit platter', qty, price_kes: whole(i.price_kes ?? 0, 'The price'), units: i.units ?? [] };
+    const pi = i.price_item_id ? find(d, 'price_items', i.price_item_id, ['That item', 'bidhaa hiyo']) : null;
+    const qty = whole(i.qty, ['The number', 'Idadi']);
+    if (!pi) return { price_item_id: null, label: i.label || 'Fruit platter', qty, price_kes: whole(i.price_kes ?? 0, ['The price', 'Bei']), units: i.units ?? [] };
     const recipe = d.recipes.find((r) => r.price_item_id === pi.id);
     const p = d.products.find((x) => x.id === pi.product_id);
     const u = pi.kind === 'weight' && p?.stock_unit === 'piece' ? Math.max(1, Math.round(pi.qty / (p.grams_per_piece_hint ?? 150))) : pi.qty;
@@ -398,9 +405,9 @@ export function orderItems(d: FruitData, items: OrderInput['items']): OrderItem[
 }
 export function createOrder(d: FruitData, a: Actor, i: OrderInput): { data: FruitData; order: Order } {
   if (a.kind !== 'system') need(a, 'orders');
-  const c = find(d, 'customers', i.customer_id, 'The customer');
-  if (!i.items.length) fail('empty', 'Add something to the order first.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(i.scheduled_for)) fail('bad_date', 'Choose the day.');
+  const c = find(d, 'customers', i.customer_id, ['The customer', 'mteja huyo']);
+  if (!i.items.length) fail('empty', 'Add something to the order first.', 'Ongeza kitu kwenye oda kwanza.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(i.scheduled_for)) fail('bad_date', 'Choose the day.', 'Chagua siku.');
   const items = orderItems(d, i.items);
   const fee = i.pickup ? 0 : Math.max(0, Math.round(i.fee_kes ?? 0));
   const order: Order = {
@@ -410,21 +417,24 @@ export function createOrder(d: FruitData, a: Actor, i: OrderInput): { data: Frui
   };
   return { data: add(add(d, 'orders', order), 'order_events', { ...base(a), order_id: order.id, status: 'new', at: now(a), by_staff_id: a.id, note: null }), order };
 }
+export const STATUS_NAMES: Record<OrderStatus, Named> = {
+  new: ['new', 'ni mpya'], packed: ['packed', 'imepakiwa'], on_the_way: ['on the way', 'iko njiani'], delivered: ['delivered', 'imefika'], collected: ['collected', 'imechukuliwa'], cancelled: ['cancelled', 'imeghairiwa'],
+};
 const NEXT: Record<OrderStatus, OrderStatus[]> = {
   new: ['packed', 'on_the_way', 'delivered', 'collected', 'cancelled'], packed: ['on_the_way', 'delivered', 'collected', 'cancelled', 'new'], on_the_way: ['delivered', 'packed', 'cancelled'], delivered: [], collected: [], cancelled: [],
 };
 export const isUnpaid = (o: Order): boolean => o.payment_status !== 'paid' && o.status !== 'cancelled';
 export const isOpen = (o: Order): boolean => !['delivered', 'collected', 'cancelled'].includes(o.status);
 export const unpaidOrders = (d: FruitData): Order[] => d.orders.filter(isUnpaid).sort((x, y) => x.scheduled_for.localeCompare(y.scheduled_for) || x.code.localeCompare(y.code));
-const orderAccess = (a: Actor, o: Order) => { if (a.role === 'delivery' && o.rider_id !== a.id) fail('not_allowed', 'This order is not on your list.'); else if (a.role !== 'delivery') need(a, 'orders'); };
+const orderAccess = (a: Actor, o: Order) => { if (a.role === 'delivery' && o.rider_id !== a.id) fail('not_allowed', 'This order is not on your list.', 'Oda hii haipo kwenye orodha yako.'); else if (a.role !== 'delivery') need(a, 'orders'); };
 export const orderSale = (d: FruitData, id: ID): Sale | undefined => liveSales(d.sales).find((s) => s.order_id === id);
 
 export function setOrderStatus(d0: FruitData, a: Actor, id: ID, status: OrderStatus, note = ''): FruitData {
-  const o = find(d0, 'orders', id, 'The order');
+  const o = find(d0, 'orders', id, ['The order', 'oda hiyo']);
   orderAccess(a, o);
   if (o.status === status) return d0;
-  if (!NEXT[o.status].includes(status)) fail('bad_step', `Order ${o.code} is already ${o.status.replace(/_/g, ' ')}.`);
-  if (a.role === 'delivery' && !['on_the_way', 'delivered'].includes(status)) fail('not_allowed', 'Only the owner or a seller can do this.');
+  if (!NEXT[o.status].includes(status)) fail('bad_step', `Order ${o.code} is already ${STATUS_NAMES[o.status][0]}.`, `Oda ${o.code} tayari ${STATUS_NAMES[o.status][1]}.`);
+  if (a.role === 'delivery' && !['on_the_way', 'delivered'].includes(status)) fail('not_allowed', 'Only the owner or a seller can do this.', 'Ni mmiliki au muuzaji tu anayeweza kufanya hivi.');
   const done = status === 'delivered' || status === 'collected';
   let d = patch(d0, 'orders', id, { status, delivered_at: done ? now(a) : o.delivered_at });
   d = add(d, 'order_events', { ...base(a), order_id: id, status, at: now(a), by_staff_id: a.id, note: note || null });
@@ -435,7 +445,8 @@ export function setOrderStatus(d0: FruitData, a: Actor, id: ID, status: OrderSta
   }
   // Packing takes the fruit off the shelf: that is when the sale is written.
   if (!sale) d = sellOrder(d, a, o);
-  if (done && !d.credit_ledger.some((l) => l.order_id === id && l.type === 'charge')) d = add(d, 'credit_ledger', ledgerRow(a, o.customer_id, 'charge', o.total_kes, { order_id: id }));
+  const gone = undoneRows(d.credit_ledger);
+  if (done && !d.credit_ledger.some((l) => l.order_id === id && l.type === 'charge' && !gone.has(l.id))) d = add(d, 'credit_ledger', ledgerRow(a, o.customer_id, 'charge', o.total_kes, { order_id: id }));
   return d;
 }
 function sellOrder(d0: FruitData, a: Actor, o: Order): FruitData {
@@ -459,20 +470,20 @@ function sellOrder(d0: FruitData, a: Actor, o: Order): FruitData {
   return d;
 }
 export function payOrder(d: FruitData, a: Actor, id: ID, method: PayMethod, x: { mpesa_txn_id?: ID | null } = {}): FruitData {
-  const o = find(d, 'orders', id, 'The order');
+  const o = find(d, 'orders', id, ['The order', 'oda hiyo']);
   orderAccess(a, o);
-  if (o.payment_status === 'paid') fail('already', `Order ${o.code} is already paid.`);
+  if (o.payment_status === 'paid') fail('already', `Order ${o.code} is already paid.`, `Oda ${o.code} imeshalipwa.`);
   if (method === 'credit') return patch(d, 'orders', id, { payment_status: 'on_credit' });
   let n = patch(d, 'orders', id, { payment_status: 'paid', method, mpesa_txn_id: x.mpesa_txn_id ?? null });
   n = add(n, 'credit_ledger', ledgerRow(a, o.customer_id, 'payment', o.total_kes, { order_id: id, method, mpesa_txn_id: x.mpesa_txn_id ?? null }));
   return add(n, 'order_events', { ...base(a), order_id: id, status: 'paid', at: now(a), by_staff_id: a.id, note: method });
 }
-export const assignRider = (d: FruitData, a: Actor, id: ID, rider_id: ID | null): FruitData => { need(a, 'orders'); return patch(d, 'orders', find(d, 'orders', id, 'The order').id, { rider_id }); };
+export const assignRider = (d: FruitData, a: Actor, id: ID, rider_id: ID | null): FruitData => { need(a, 'orders'); return patch(d, 'orders', find(d, 'orders', id, ['The order', 'oda hiyo']).id, { rider_id }); };
 
 // ── M-Pesa ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export function receiveMpesa(d0: FruitData, a: Actor, p: ParsedMpesa, source: 'c2b' | 'stk' | 'sms' | 'manual' = 'sms'): { data: FruitData; txn_id: ID; match: Match; flags: string[] } {
   const flags = suspiciousFlags(p, new Set(d0.mpesa_txns.map((t) => t.provider_tx_id)), new Date(now(a)));
-  if (flags.includes('duplicate_code')) fail('duplicate_code', `${p.code} is already recorded.`);
+  if (flags.includes('duplicate_code')) fail('duplicate_code', `${p.code} is already recorded.`, `${p.code} imeshaandikwa.`);
   const id = uid();
   const d = add(d0, 'mpesa_txns', {
     id, created_at: now(a), provider_tx_id: p.code, source, kind: p.kind, phone: p.payerPhone ?? '', payer_name: p.payerName ?? '', amount_kes: p.amount, account_ref: p.account ?? null, tx_time: p.txTime,
@@ -480,24 +491,25 @@ export function receiveMpesa(d0: FruitData, a: Actor, p: ParsedMpesa, source: 'c
   });
   if (flags.length) return { data: d, txn_id: id, match: { type: 'none' }, flags };
   const match = suggest(d, id);
-  return { data: match.type !== 'none' && match.confidence >= 0.85 ? applyMatch(d, a, id, match) : d, txn_id: id, match, flags };
+  return { data: match.type !== 'none' && match.confidence >= 0.85 ? applyMatch(d, a, id, match, false) : d, txn_id: id, match, flags };
 }
 export function suggest(d: FruitData, txn_id: ID): Match {
-  const t = find(d, 'mpesa_txns', txn_id, 'The payment');
+  const t = find(d, 'mpesa_txns', txn_id, ['The payment', 'malipo hayo']);
   return matchPayment({ amount: t.amount_kes, payerName: t.payer_name, payerPhone: t.phone, txTime: t.tx_time, account: t.account_ref ?? undefined }, { sales: d.sales, orders: d.orders, customers: d.customers, balances: balances(d.credit_ledger) });
 }
-export function applyMatch(d0: FruitData, a: Actor, txn_id: ID, m: Match): FruitData {
+/** `person`: somebody chose this match, so it is written down and can be taken back. */
+export function applyMatch(d0: FruitData, a: Actor, txn_id: ID, m: Match, person = true): FruitData {
   if (m.type === 'none') return d0;
-  const t = find(d0, 'mpesa_txns', txn_id, 'The payment');
-  if (t.status === 'matched') fail('already', 'This payment is already matched.');
+  const t = find(d0, 'mpesa_txns', txn_id, ['The payment', 'malipo hayo']);
+  if (t.status === 'matched') fail('already', 'This payment is already matched.', 'Malipo haya yameshalinganishwa.');
   const by: Actor = { ...a, role: 'owner' };
   let d = d0;
   if (m.type === 'sale') {
-    const s = find(d, 'sales', m.id, 'The sale');
+    const s = find(d, 'sales', m.id, ['The sale', 'mauzo hayo']);
     d = patch(d, 'sales', s.id, { mpesa_status: 'confirmed', mpesa_txn_id: t.id });
   } else if (m.type === 'order') {
-    const o = find(d, 'orders', m.id, 'The order');
-    if (t.amount_kes < o.total_kes) fail('less', `${kes(t.amount_kes)} is less than the order (${kes(o.total_kes)}).`);
+    const o = find(d, 'orders', m.id, ['The order', 'oda hiyo']);
+    if (t.amount_kes < o.total_kes) fail('less', `${kes(t.amount_kes)} is less than the order (${kes(o.total_kes)}).`, `${kes(t.amount_kes)} ni chini ya bei ya oda (${kes(o.total_kes)}).`);
     d = payOrder(d, by, o.id, 'mpesa', { mpesa_txn_id: t.id });
     // Anything over the order's price goes to the customer's balance.
     if (t.amount_kes > o.total_kes) d = add(d, 'credit_ledger', ledgerRow(a, o.customer_id, 'payment', t.amount_kes - o.total_kes, { method: 'mpesa', mpesa_txn_id: t.id }));
@@ -506,9 +518,10 @@ export function applyMatch(d0: FruitData, a: Actor, txn_id: ID, m: Match): Fruit
     if (owed > 0) d = recordPayment(d, by, m.id, Math.min(owed, t.amount_kes), 'mpesa', { mpesa_txn_id: t.id });
     if (t.amount_kes > owed) d = add(d, 'credit_ledger', ledgerRow(a, m.id, 'payment', t.amount_kes - Math.max(0, owed), { method: 'mpesa', mpesa_txn_id: t.id }));
   }
-  return patch(d, 'mpesa_txns', t.id, { status: 'matched', matched_type: m.type, matched_id: m.id, confidence: m.confidence });
+  d = patch(d, 'mpesa_txns', t.id, { status: 'matched', matched_type: m.type, matched_id: m.id, confidence: m.confidence });
+  return person ? audit(d, a, 'match', 'mpesa_txns', t.id, { to: m.type }) : d;
 }
-export const ignoreTxn = (d: FruitData, a: Actor, id: ID): FruitData => { need(a, 'reconcile'); return audit(patch(d, 'mpesa_txns', id, { status: 'ignored' }), a, 'ignore', 'mpesa_txns', id); };
+export const ignoreTxn = (d: FruitData, a: Actor, id: ID): FruitData => { need(a, 'reconcile'); return audit(patch(d, 'mpesa_txns', id, { status: 'ignored' }), a, 'ignore', 'mpesa_txns', id, { was: { status: d.mpesa_txns.find((t) => t.id === id)?.status } }); };
 /** M-Pesa sales nobody has confirmed after 15 minutes. */
 export const pendingMpesa = (d: FruitData, at = Date.now()): Sale[] => liveSales(d.sales).filter((s) => s.mpesa_status === 'pending' && at - Date.parse(s.created_at) > 15 * 60_000);
 
@@ -530,7 +543,7 @@ function save<T extends Table>(d: FruitData, a: Actor, t: T, row: Partial<Row<T>
   const full = { ...base(a), ...defaults, ...row } as Row<T>;
   return { data: add(d, t, full), id: full.id };
 }
-const needName = (s: string | undefined, what: string) => { if (s !== undefined && !s.trim()) fail('need_name', `${what} needs a name.`); };
+const needName = (s: string | undefined, what: string) => { if (s !== undefined && !s.trim()) fail('need_name', `${what} needs a name.`, 'Andika jina.'); };
 export function saveProduct(d: FruitData, a: Actor, p: Partial<Product>) {
   need(a, 'settings'); needName(p.name_en, 'The fruit');
   const { data, id } = save(d, a, 'products', p, { key: null, name_sw: p.name_en ?? '', name_en: '', kind: 'fruit', stock_unit: 'piece' as StockUnit, ripen_days_min: 0, ripen_days_max: 2, life_days: 5, grades: ['A', 'B'], pieces_per_crate_hint: null, grams_per_piece_hint: null, photo: null, sort: d.products.length, active: true });
@@ -538,10 +551,10 @@ export function saveProduct(d: FruitData, a: Actor, p: Partial<Product>) {
 }
 export function savePriceItem(d: FruitData, a: Actor, p: Partial<PriceItem>) {
   need(a, 'prices'); needName(p.label, 'The price');
-  if (p.price_kes !== undefined) whole(p.price_kes, 'The price');
+  if (p.price_kes !== undefined) whole(p.price_kes, ['The price', 'Bei']);
   const old = d.price_items.find((x) => x.id === p.id);
   const r = save(d, a, 'price_items', p, { product_id: null, label: '', qty: 1, price_kes: 0, kind: 'piece', grade: null, active: true, sort: d.price_items.length });
-  return old && p.price_kes !== undefined && p.price_kes !== old.price_kes ? { ...r, data: audit(r.data, a, 'price', 'price_items', r.id, { from: old.price_kes, to: p.price_kes }) } : r;
+  return old && p.price_kes !== undefined && p.price_kes !== old.price_kes ? { ...r, data: audit(r.data, a, 'price', 'price_items', r.id, { from: old.price_kes, to: p.price_kes, was: { price_kes: old.price_kes } }) } : r;
 }
 export function saveRecipe(d: FruitData, a: Actor, price_item_id: ID, lines: Recipe['lines']): FruitData {
   need(a, 'settings');
@@ -555,13 +568,13 @@ export function saveSupplier(d: FruitData, a: Actor, s: Partial<Supplier>) {
 export function saveCustomer(d: FruitData, a: Actor, c: Partial<Customer>) {
   if (a.kind !== 'system') need(a, 'customers');
   needName(c.name, 'The customer');
-  if (a.role !== 'owner' && c.credit_limit_kes !== undefined && c.credit_limit_kes !== (d.customers.find((x) => x.id === c.id)?.credit_limit_kes ?? 0)) fail('not_allowed', 'Only the owner sets credit limits.');
+  if (a.role !== 'owner' && c.credit_limit_kes !== undefined && c.credit_limit_kes !== (d.customers.find((x) => x.id === c.id)?.credit_limit_kes ?? 0)) fail('not_allowed', 'Only the owner sets credit limits.', 'Ni mmiliki tu anayeweka kikomo cha deni.');
   return save(d, a, 'customers', c, { name: '', nickname: '', phone: '', kind: 'regular', location_text: '', landmark: '', zone: '', credit_limit_kes: 0, notes: '' });
 }
 export function saveStaff(d: FruitData, a: Actor, s: Partial<Staff>) {
   need(a, 'staff_admin'); needName(s.name, 'This person');
   const old = d.staff.find((x) => x.id === s.id);
-  if (old?.role === 'owner' && (s.active === false || (s.role && s.role !== 'owner')) && d.staff.filter((x) => x.role === 'owner' && x.active).length < 2) fail('last_owner', 'The business needs an owner.');
+  if (old?.role === 'owner' && (s.active === false || (s.role && s.role !== 'owner')) && d.staff.filter((x) => x.role === 'owner' && x.active).length < 2) fail('last_owner', 'The business needs an owner.', 'Biashara inahitaji mmiliki.');
   const r = save(d, a, 'staff', s, { name: '', phone: '', role: 'seller', active: true, food_cert_expires_on: null, photo: null, permissions: {} });
   return { ...r, data: audit(r.data, a, old ? 'change' : 'add', 'staff', r.id, { role: s.role, active: s.active }) };
 }
@@ -571,9 +584,9 @@ export function saveBusiness(d: FruitData, a: Actor, b: Partial<Business>): Frui
 }
 export function markCompliance(d: FruitData, a: Actor, item_id: ID, done_on: string, note = '', proof: string | null = null): FruitData {
   need(a, 'compliance');
-  const c = find(d, 'compliance_items', item_id, 'The licence');
+  const c = find(d, 'compliance_items', item_id, ['The licence', 'leseni hiyo']);
   const n = patch(d, 'compliance_items', c.id, { last_done_on: done_on, next_due_on: nextDue(done_on, c.interval_days) });
-  return add(n, 'compliance_events', { ...base(a), item_id: c.id, done_on, proof_path: proof, by_staff_id: a.id, note: note || null });
+  return audit(add(n, 'compliance_events', { ...base(a), item_id: c.id, done_on, proof_path: proof, by_staff_id: a.id, note: note || null }), a, 'renew', 'compliance_items', c.id, { was: { last_done_on: c.last_done_on, next_due_on: c.next_due_on } });
 }
 export function saveCompliance(d: FruitData, a: Actor, c: { id?: ID; kind: ComplianceKind; interval_days: number; next_due_on: string; subject_id?: ID | null; note?: string | null }) {
   need(a, 'compliance');
@@ -583,34 +596,160 @@ export function markRead(d: FruitData, a: Actor): FruitData {
   return { ...d, notifications: d.notifications.map((n) => (n.read_at ? n : { ...n, read_at: now(a) })) };
 }
 
-/** What the assistant can take back for this person: the newest sale, spoilage, payment or expense. */
-export function undoLast(d: FruitData, a: Actor): { data: FruitData; what: string } {
-  const mine = <T extends { created_at: string }>(rows: T[], who: (r: T) => ID | null) => rows.filter((r) => a.role === 'owner' || who(r) === a.id).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
-  const undone = new Set(d.stock_moves.filter((m) => m.ref_type === 'void').map((m) => m.ref_id));
-  const sale = mine(liveSales(d.sales).filter((s) => !s.order_id), (s) => s.staff_id);
-  const spoil = mine(d.stock_moves.filter((m) => m.kind === 'spoil' && !undone.has(m.id)), (m) => m.staff_id);
-  const pay = mine(d.credit_ledger.filter((l) => l.type === 'payment' && !l.order_id && !l.mpesa_txn_id && !d.credit_ledger.some((y) => y.note === `undo ${l.id}`)), (l) => l.created_by);
-  const exp = mine(d.expenses.filter((e) => !e.deleted_at), (e) => e.staff_id);
-  const latest = [sale, spoil, pay, exp].filter((x): x is NonNullable<typeof x> => !!x).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
-  if (!latest) return fail('nothing', 'There is nothing to undo.');
-  if (!canUndo(a.role, a.id, a.id ?? '', latest.created_at, Date.parse(now(a)))) fail('too_late', 'You can undo your own work for two minutes. After that, ask the owner.');
-  if (latest === sale) return { data: voidSale(d, a, sale.id, 'undo'), what: `the sale of ${kes(sale.amount_kes)}` };
-  if (latest === spoil) {
-    const p = d.products.find((x) => x.id === spoil.product_id);
-    // One spoilage can come from several batches: take all of its moves back.
-    const all = d.stock_moves.filter((m) => m.kind === 'spoil' && m.product_id === spoil.product_id && m.created_at === spoil.created_at && m.staff_id === spoil.staff_id);
-    return {
-      data: add(d, 'stock_moves', ...all.map((m) => move(a, { product_id: m.product_id, batch_id: m.batch_id, kind: 'return', qty: -m.qty, ref_type: 'void', ref_id: m.id, reason: 'undo' }))),
-      what: `${showUnits(-sum(all, (m) => m.qty), p?.stock_unit ?? 'piece')} ${p ? named(p, 2) : ''} thrown away`,
-    };
+// ── Undo ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+/** One thing somebody did that can be taken back. All its rows carry the same moment (`at`). */
+interface Step { at: string; by: ID | null; what: Named; run: () => FruitData; sale?: boolean }
+const undoNote = (id: ID) => `undo ${id}`;
+const takeBack = (d: FruitData, a: Actor, moves: StockMove[]): FruitData => add(d, 'stock_moves', ...moves.map((m) => move(a, { product_id: m.product_id, batch_id: m.batch_id, kind: 'return', qty: -m.qty, ref_type: 'void', ref_id: m.id, reason: 'undo' })));
+const untouched = (d: FruitData, b: Batch) => { if (onHand(d, b) !== received(d, b)) fail('used', 'Some of what you bought last is already sold or used. Count the stock instead.', 'Baadhi ya ulivyonunua mwisho tayari vimeuzwa au kutumika. Hesabu stoo badala yake.'); };
+/** The batch never came: it counts as 0 received, and keeps its rows. */
+const emptyBatch = (d: FruitData, a: Actor, b: Batch) => add(d, 'stock_moves', move(a, { product_id: b.product_id, batch_id: b.id, kind: 'count_adjust', qty: -received(d, b), reason: 'counted', ref_type: 'void', ref_id: b.id }));
+function undoCups(d0: FruitData, a: Actor, b: Batch): FruitData {
+  untouched(d0, b);
+  return emptyBatch(add(d0, 'stock_moves', ...d0.stock_moves.filter((m) => m.ref_type === 'cups' && m.ref_id === b.id).map((m) => move(a, { product_id: m.product_id, batch_id: m.batch_id, kind: m.kind, qty: -m.qty, ref_type: 'cups', ref_id: b.id, reason: m.reason ?? 'undo' }))), a, b);
+}
+function undoPurchase(d0: FruitData, a: Actor, id: ID): FruitData {
+  const lines = new Set(d0.purchase_lines.filter((l) => l.purchase_id === id).map((l) => l.id));
+  let d = d0;
+  for (const b of d0.batches.filter((x) => lines.has(x.purchase_line_id ?? ''))) { untouched(d, b); d = emptyBatch(d, a, b); }
+  for (const l of d0.supplier_ledger.filter((x) => x.purchase_id === id)) d = add(d, 'supplier_ledger', supplierRow(a, l.supplier_id, 'adjustment', l.type === 'payment' ? l.amount_kes : -l.amount_kes, { note: undoNote(l.id) }));
+  return patch(d, 'purchases', id, { deleted_at: now(a) });
+}
+/** The orders a payment had settled wait for their money again. */
+function unpay(d0: FruitData, a: Actor, orders: Order[]): FruitData {
+  return orders.reduce((d, o) => add(patch(d, 'orders', o.id, { payment_status: o.pickup ? 'unpaid' : 'pay_on_delivery', method: null, mpesa_txn_id: null }), 'order_events', { ...base(a), order_id: o.id, status: o.status, at: now(a), by_staff_id: a.id, note: 'undo' }), d0);
+}
+const settledAt = (d: FruitData, at: string): Order[] => d.order_events.filter((e) => e.status === 'paid' && e.note === 'debt' && e.at === at).flatMap((e) => d.orders.filter((o) => o.id === e.order_id));
+function undoPayments(d0: FruitData, a: Actor, rows: CreditRow[]): FruitData {
+  return add(d0, 'credit_ledger', ...rows.map((l) => ledgerRow(a, l.customer_id, 'adjustment', l.type === 'payment' ? l.amount_kes : -l.amount_kes, { order_id: l.order_id, note: undoNote(l.id) })));
+}
+/** An M-Pesa payment that was given to the wrong sale, order or customer. */
+function unmatch(d0: FruitData, a: Actor, t: FruitData['mpesa_txns'][number]): FruitData {
+  const gone = undoneRows(d0.credit_ledger);
+  const rows = d0.credit_ledger.filter((l) => l.mpesa_txn_id === t.id && !gone.has(l.id));
+  let d = undoPayments(d0, a, rows);
+  d = unpay(d, a, [...d0.orders.filter((o) => o.mpesa_txn_id === t.id), ...rows.filter((l) => !l.order_id).flatMap((l) => settledAt(d0, l.created_at))]);
+  for (const x of d0.sales.filter((y) => y.mpesa_txn_id === t.id && !y.void_of)) d = patch(d, 'sales', x.id, { mpesa_status: 'pending', mpesa_txn_id: null });
+  return patch(d, 'mpesa_txns', t.id, { status: 'unmatched', matched_type: null, matched_id: null, confidence: null });
+}
+/** What was done to an order and not taken back, the newest last. */
+const eventsOf = (d: FruitData, id: ID) => d.order_events.filter((e) => e.order_id === id).reduce<FruitData['order_events']>((stack, e) => (e.note === 'undo' ? stack.slice(0, -1) : [...stack, e]), []);
+function undoOrderStep(d0: FruitData, a: Actor, o: Order, status: OrderStatus | 'paid', before: OrderStatus): FruitData {
+  if (status === 'paid') {
+    const t = d0.mpesa_txns.find((x) => x.id === o.mpesa_txn_id);
+    const gone = undoneRows(d0.credit_ledger);
+    return t ? unmatch(d0, a, t) : unpay(undoPayments(d0, a, d0.credit_ledger.filter((l) => l.order_id === o.id && l.type === 'payment' && !gone.has(l.id))), a, [o]);
   }
-  if (latest === pay) return { data: add(d, 'credit_ledger', ledgerRow(a, pay.customer_id, 'adjustment', pay.amount_kes, { note: `undo ${pay.id}` })), what: `the payment of ${kes(pay.amount_kes)}` };
-  return { data: patch(d, 'expenses', (exp as Expense).id, { deleted_at: now(a) }), what: `the expense of ${kes((exp as Expense).amount_kes)}` };
+  let d = patch(d0, 'orders', o.id, { status: before, delivered_at: null });
+  if (status === 'delivered' || status === 'collected') { const gone = undoneRows(d.credit_ledger); d = undoPayments(d, a, d.credit_ledger.filter((l) => l.order_id === o.id && l.type === 'charge' && !gone.has(l.id))); }
+  // A packed order has its sale; one that is not packed has none.
+  const sale = orderSale(d, o.id);
+  if (before === 'new' && sale) d = undoSale(d, a, sale, 'undo');
+  if (before !== 'new' && !sale) d = sellOrder(d, a, o);
+  return add(d, 'order_events', { ...base(a), order_id: o.id, status: before, at: now(a), by_staff_id: a.id, note: 'undo' });
+}
+function undoCount(d0: FruitData, a: Actor, id: ID): FruitData {
+  const d = add(d0, 'stock_moves', ...d0.stock_moves.filter((m) => m.ref_type === 'count' && m.ref_id === id).map((m) => move(a, { product_id: m.product_id, batch_id: m.batch_id, kind: m.kind, qty: -m.qty, ref_type: 'count', ref_id: id, reason: m.reason })));
+  return patch(d, 'stock_counts', id, { lines: [], missing_units: 0, missing_kes: 0, note: 'undo' });
+}
+function undoCrateCount(d0: FruitData, a: Actor, m: StockMove): FruitData {
+  const line = d0.purchase_lines.find((l) => l.id === d0.batches.find((b) => b.id === m.batch_id)?.purchase_line_id);
+  const d = patch(add(d0, 'stock_moves', move(a, { product_id: m.product_id, batch_id: m.batch_id, kind: 'count_adjust', qty: -m.qty, reason: 'counted', ref_type: 'void', ref_id: m.id })), 'batches', m.batch_id as ID, { estimated: !!line?.estimated });
+  return line ? recost(d, line.purchase_id) : d;
+}
+function unprice(d0: FruitData, a: Actor, id: ID, was: Partial<FruitData['purchases'][number]>): FruitData {
+  const lines = new Set(d0.purchase_lines.filter((l) => l.purchase_id === id).map((l) => l.id));
+  const gone = undoneRows(d0.supplier_ledger);
+  let d: FruitData = { ...d0, purchase_lines: d0.purchase_lines.map((l) => (lines.has(l.id) ? { ...l, cost_kes: 0 } : l)), batches: d0.batches.map((b) => (lines.has(b.purchase_line_id ?? '') ? { ...b, unit_cost_kes_milli: null } : b)) };
+  for (const l of d0.supplier_ledger.filter((x) => x.purchase_id === id && !gone.has(x.id))) d = add(d, 'supplier_ledger', supplierRow(a, l.supplier_id, 'adjustment', l.type === 'payment' ? l.amount_kes : -l.amount_kes, { note: undoNote(l.id) }));
+  return patch(d, 'purchases', id, was);
+}
+/** Everything done since `from` that can be taken back, one step for each thing a person did. */
+function steps(d: FruitData, a: Actor, from: string): Step[] {
+  const out: Step[] = [];
+  const new_ = <T extends { created_at: string }>(rows: T[]) => rows.filter((r) => r.created_at >= from);
+  const step = (at: string, by: ID | null, what: Named, run: Step['run'], sale = false) => out.push({ at, by, what, run, sale });
+  const fruit = (id: ID, n: number): Named => { const p = d.products.find((x) => x.id === id); return p ? [amountOf(p, n, 'en'), amountOf(p, n, 'sw')] : ['fruit', 'matunda']; };
+  const kind = (id: ID): Named => { const p = d.products.find((x) => x.id === id); return p ? [named(p, 2).replace(/^of /, ''), p.name_sw.toLowerCase()] : ['fruit', 'matunda']; };
+  const called = (id: ID | null, t: 'customers' | 'suppliers') => (d[t] as Array<{ id: ID; name: string }>).find((x) => x.id === id)?.name ?? '';
+  // In one moment, what the fruit came with first: a purchase, then cups, then what was done with them.
+  for (const p of new_(d.purchases)) if (!p.deleted_at) step(p.created_at, p.staff_id, ['what you bought last', 'ununuzi wa mwisho'], () => undoPurchase(d, a, p.id));
+  const back = new Set(d.stock_moves.filter((m) => m.ref_type === 'void').map((m) => m.ref_id));
+  for (const b of new_(d.batches)) {
+    const made = b.purchase_line_id ? undefined : d.stock_moves.find((m) => m.ref_type === 'cups' && m.ref_id === b.id);
+    if (made && !back.has(b.id) && !d.sales.some((s) => s.created_at === b.created_at)) step(b.created_at, made.staff_id, [`${fruit(b.product_id, b.qty_in)[0]} made`, `${fruit(b.product_id, b.qty_in)[1]} zilizotengenezwa`], () => undoCups(d, a, b));
+  }
+  for (const s of new_(liveSales(d.sales))) if (!s.order_id) step(s.created_at, s.staff_id, [`the sale of ${kes(s.amount_kes)}`, `mauzo ya ${kes(s.amount_kes)}`], () => voidSale(d, a, s.id, 'undo'), true);
+
+  const thrown = new Map<string, StockMove[]>();
+  for (const m of new_(d.stock_moves)) {
+    if (back.has(m.id) || m.ref_type) continue;
+    if (['spoil', 'own_use', 'give'].includes(m.kind)) { const k = `${m.created_at}|${m.staff_id}|${m.product_id}|${m.kind}`; thrown.set(k, [...(thrown.get(k) ?? []), m]); }
+    if (m.reason === 'counted') step(m.created_at, m.staff_id, [`the count of the ${kind(m.product_id)[0]}`, `hesabu ya ${kind(m.product_id)[1]}`], () => undoCrateCount(d, a, m));
+  }
+  // One spoilage can come from several batches: all of its moves go back.
+  for (const all of thrown.values()) {
+    const m = all[0] as StockMove;
+    const n = fruit(m.product_id, -sum(all, (x) => x.qty));
+    step(m.created_at, m.staff_id, m.kind === 'spoil' ? [`${n[0]} thrown away`, `${n[1]} zilizotupwa`] : m.kind === 'give' ? [`${n[0]} given away`, `${n[1]} zilizogawiwa`] : [`${n[0]} for yourselves`, `${n[1]} mlizokula`], () => takeBack(d, a, all));
+  }
+  const gone = undoneRows(d.credit_ledger);
+  for (const l of new_(d.credit_ledger)) {
+    if (l.order_id || l.sale_id || l.mpesa_txn_id || gone.has(l.id) || l.type === 'adjustment') continue;
+    const who = called(l.customer_id, 'customers');
+    step(l.created_at, l.created_by, l.type === 'payment' ? [`the payment of ${kes(l.amount_kes)} from ${who}`, `malipo ya ${kes(l.amount_kes)} ya ${who}`] : [`the debt of ${kes(l.amount_kes)}, ${who}`, `deni la ${kes(l.amount_kes)} la ${who}`], () => unpay(undoPayments(d, a, [l]), a, l.type === 'payment' ? settledAt(d, l.created_at) : []));
+  }
+  for (const e of new_(d.expenses)) if (!e.deleted_at) step(e.created_at, e.staff_id, [`the expense of ${kes(e.amount_kes)}`, `matumizi ya ${kes(e.amount_kes)}`], () => patch(d, 'expenses', e.id, { deleted_at: now(a) }));
+  const paidBack = undoneRows(d.supplier_ledger);
+  for (const l of new_(d.supplier_ledger)) if (l.type === 'payment' && !l.purchase_id && !paidBack.has(l.id)) step(l.created_at, l.created_by, [`the payment of ${kes(l.amount_kes)} to ${called(l.supplier_id, 'suppliers')}`, `malipo ya ${kes(l.amount_kes)} kwa ${called(l.supplier_id, 'suppliers')}`], () => add(d, 'supplier_ledger', supplierRow(a, l.supplier_id, 'adjustment', l.amount_kes, { note: undoNote(l.id) })));
+  for (const c of new_(d.stock_counts)) if (c.lines.length) step(c.created_at, c.staff_id, ['the stock count', 'hesabu ya stoo'], () => undoCount(d, a, c.id));
+  for (const id of new Set(new_(d.order_events).map((e) => e.order_id))) {
+    const o = d.orders.find((x) => x.id === id);
+    const done = eventsOf(d, id);
+    const e = done[done.length - 1];
+    if (!o || !e || e.at < from || (e.status === 'paid' && e.note === 'debt')) continue;
+    if (done.length === 1) { if (e.status === 'new' && o.placed_via !== 'order_page') step(e.at, e.by_staff_id, [`order ${o.code}`, `oda ${o.code}`], () => setOrderStatus(d, { ...a, role: 'owner' }, id, 'cancelled', 'undo')); continue; }
+    const before = ([...done.slice(0, -1)].reverse().find((x) => x.status !== 'paid')?.status as OrderStatus | undefined) ?? 'new';
+    const did: Named = e.status === 'paid' ? ['paid', 'imelipwa'] : STATUS_NAMES[e.status];
+    step(e.at, e.by_staff_id, [`order ${o.code}, ${did[0]}`, `oda ${o.code}, ${did[1]}`], () => undoOrderStep(d, a, o, e.status, before));
+  }
+  const taken = new Set(d.audit_log.filter((x) => x.action === 'undo').map((x) => (x.diff as { of?: ID } | null)?.of));
+  for (const x of new_(d.audit_log)) {
+    const was = (x.diff as { was?: Record<string, unknown> } | null)?.was;
+    if (!x.entity_id || taken.has(x.id)) continue;
+    const id = x.entity_id;
+    const mark = (n: FruitData) => audit(n, a, 'undo', x.entity, id, { of: x.id });
+    const t = x.action === 'match' ? d.mpesa_txns.find((y) => y.id === id && y.status === 'matched') : undefined;
+    if (t) step(x.created_at, x.actor_id, [`the M-Pesa match of ${kes(t.amount_kes)}`, `ulinganisho wa M-Pesa wa ${kes(t.amount_kes)}`], () => mark(unmatch(d, a, t)));
+    else if (was && x.action === 'price' && x.entity === 'purchases') step(x.created_at, x.actor_id, ['the price of the purchase', 'bei ya ununuzi'], () => mark(unprice(d, a, id, was)));
+    else if (was) step(x.created_at, x.actor_id, UNDO_NAMES[x.action] ?? ['the last change', 'badiliko la mwisho'], () => mark(patch(d, x.entity as Table, id, was as never)));
+  }
+  if (a.role === 'owner') {
+    const drafts = new_(d.outbox).filter((o) => o.status === 'draft' && !o.deleted_at);
+    for (const at of new Set(drafts.map((o) => o.created_at))) step(at, a.id, ['the messages that were ready', 'ujumbe uliokuwa tayari'], () => drafts.filter((o) => o.created_at === at).reduce((n, o) => patch(n, 'outbox', o.id, { deleted_at: now(a) }), d));
+  }
+  return out;
+}
+const UNDO_NAMES: Record<string, Named> = { markdown: ['the lower price', 'bei iliyoshushwa'], price: ['the new price', 'bei mpya'], renew: ['the licence date', 'tarehe ya leseni'], delete: ['the deleted expense', 'matumizi yaliyofutwa'], ignore: ['setting that payment aside', 'kuweka malipo hayo kando'] };
+/** Take back what this person just did. The owner, when that is more than ten minutes ago, takes back the last thing anyone did today.
+ *  `at`: exactly the action of that moment (the Undo on a message), never a newer or an older one. `sale`: the last sale. */
+export function undoLast(d: FruitData, a: Actor, { at, sale }: { at?: string; sale?: boolean } = {}): { data: FruitData; what: Named } {
+  const today = businessDay(now(a), biz(d).business_day_start);
+  const all = steps(d, a, at ?? startOf(today, biz(d).business_day_start)).filter((x) => (!at || x.at === at) && (!sale || x.sale));
+  const last = (xs: Step[]) => [...xs].sort((x, y) => x.at.localeCompare(y.at)).pop();
+  const mine = last(all.filter((x) => x.by === a.id));
+  const s = a.role === 'owner' && !at && !(mine && Date.parse(now(a)) - Date.parse(mine.at) <= 10 * 60_000) ? last(all.filter((x) => x.by)) : mine;
+  if (!s) return fail('nothing', 'There is nothing to undo.', 'Hakuna cha kurudisha.');
+  // Closing the day counts fruit and cups in the same moment: taking half of it back would leave a wrong day.
+  if (d.cash_sessions.some((c) => c.created_at === s.at)) fail('closed', 'The day is closed. Close it again to count again.', 'Siku imefungwa. Ifunge tena ili kuhesabu upya.');
+  if (!canUndo(a.role, a.id, a.id ?? '', s.at, Date.parse(now(a)))) fail('too_late', 'You can undo your own work for two minutes. After that, ask the owner.', 'Unaweza kurudisha kazi yako kwa dakika mbili. Baada ya hapo, mwombe mmiliki.');
+  const who = s.by === a.id ? '' : d.staff.find((x) => x.id === s.by)?.name;
+  return { data: s.run(), what: who ? [`${s.what[0]}, ${who}`, `${s.what[1]}, ${who}`] : s.what };
 }
 /** The price that keeps the owner's target margin at the newest crate price (7.3). Advice only. */
 export function priceAdvice(d: FruitData, item: PriceItem): number | null {
   const p = d.products.find((x) => x.id === item.product_id);
-  const b = d.batches.filter((x) => x.product_id === item.product_id && x.unit_cost_kes_milli).sort((x, y) => y.received_at.localeCompare(x.received_at))[0];
+  const b = d.batches.filter((x) => x.product_id === item.product_id && x.unit_cost_kes_milli && received(d, x) > 0).sort((x, y) => y.received_at.localeCompare(x.received_at))[0];
   if (!p || !b?.unit_cost_kes_milli) return null;
   const u = item.kind === 'weight' && p.stock_unit === 'piece' ? item.qty / (p.grams_per_piece_hint ?? 150) : item.qty;
   return round5((u * b.unit_cost_kes_milli) / 1000 / (1 - biz(d).settings.target_margin_pct / 100));

@@ -1,4 +1,4 @@
-import type { FruitData, Order, Sale } from './types';
+import type { FruitData, ID, Order, Sale } from './types';
 
 /** Sales that count: not a void row and not voided by one. */
 export function liveSales(sales: Sale[]): Sale[] {
@@ -12,3 +12,5 @@ export function split(s: Sale, orders: Map<string, Order>): { cash: number; mpes
   return { cash: s.cash_kes, mpesa: s.mpesa_kes, credit: s.credit_kes };
 }
 export const orderMap = (d: FruitData): Map<string, Order> => new Map(d.orders.map((o) => [o.id, o]));
+/** The ledger rows an undo has taken back: a payment in here never came in. */
+export const undoneRows = (rows: Array<{ note: string | null }>): Set<ID> => new Set(rows.flatMap((l) => (l.note?.startsWith('undo ') ? [l.note.slice(5)] : [])));

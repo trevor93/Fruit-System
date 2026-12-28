@@ -114,7 +114,7 @@ function sell(d: FruitData, c: ToolCtx, items: Array<z.infer<typeof ITEM>>, meth
   if (big(c, total)) return confirm(d, L(c, `Record ${text} for ${kes(total)}, ${methodName(c, method)}?`, `Niandike ${text}, ${kes(total)}, ${methodName(c, method)}?`));
   let r;
   try { r = E.recordSale(d, c.actor, { items: list, method, customer_id: customerId, busy, allowOverLimit: c.confirmed }); } catch (e) {
-    if (e instanceof WriteError && e.code === 'over_limit') return confirm(d, `${e.message} ${L(c, 'Record it anyway?', 'Niandike hata hivyo?')}`);
+    if (e instanceof WriteError && e.code === 'over_limit') return confirm(d, `${E.wordsOf(e, c.lang)} ${L(c, 'Record it anyway?', 'Niandike hata hivyo?')}`);
     throw e;
   }
   const waiting = r.sale.mpesa_status === 'pending';
@@ -149,7 +149,7 @@ const ALL: Tool['who'] = ['owner', 'seller', 'delivery'];
 export const TOOLS: Record<string, Tool> = {
   record_sale: { about: 'Record a sale of pieces, heaps, kilos, cups or juice.', who: STALL, schema: { items: z.array(ITEM).min(1).max(40), method: METHOD, customer: name.optional() }, run: (d, a, c) => sell(d, c, a.items, a.method, a.customer ? customer(d, c, a.customer).id : null) },
   record_busy_tally: { about: 'Record the counts of a busy hour as one sale per payment method.', who: STALL, schema: { items: z.array(ITEM).min(1).max(40), method: METHOD }, run: (d, a, c) => sell(d, c, a.items, a.method, null, true) },
-  undo_last_action: { about: 'Undo the last sale, spoilage, payment or expense (sellers: their own, within 2 minutes).', who: STALL, schema: {}, run: (d, _a, c) => { const r = E.undoLast(d, c.actor); return say(r.data, L(c, `Undone: ${r.what}.`, `Nimefuta: ${r.what}.`)); } },
+  undo_last_action: { about: 'Undo the last thing done: a sale, a purchase, spoilage, a count, cups, a debt, a payment, an expense, an order step or a price (sellers: their own, within 2 minutes).', who: STALL, schema: { what: z.enum(['any', 'sale']).default('any').describe('"sale": the last sale, whatever was done after it') }, run: (d, a, c) => { const r = E.undoLast(d, c.actor, { sale: a.what === 'sale' }); return say(r.data, L(c, `Undone: ${r.what[0]}.`, `Nimebatilisha: ${r.what[1]}.`)); } },
   void_sale: { about: 'Void a sale by its id, with the reason.', who: OWNER, schema: { sale_id: z.string().uuid(), reason: name }, run: (d, a, c) => {
     const s = d.sales.find((x) => x.id === a.sale_id);
     if (!c.confirmed) return confirm(d, L(c, `Void the sale of ${kes(s?.amount_kes ?? 0)}?`, `Nifute mauzo ya ${kes(s?.amount_kes ?? 0)}?`));
@@ -286,7 +286,7 @@ export const TOOLS: Record<string, Tool> = {
     if (!a.amount_kes) return ask(d, L(c, 'How much, or which fruit?', 'Kiasi gani, au matunda gani?'));
     if (big(c, a.amount_kes)) return confirm(d, L(c, `Write ${kes(a.amount_kes)} to ${cu.name}'s account?`, `Niandike deni la ${kes(a.amount_kes)} kwa ${cu.name}?`));
     let n;
-    try { n = E.addDebt(d, c.actor, cu.id, a.amount_kes, a.note, c.confirmed); } catch (e) { if (e instanceof WriteError && e.code === 'over_limit') return confirm(d, `${e.message} ${L(c, 'Record it anyway?', 'Niandike hata hivyo?')}`); throw e; }
+    try { n = E.addDebt(d, c.actor, cu.id, a.amount_kes, a.note, c.confirmed); } catch (e) { if (e instanceof WriteError && e.code === 'over_limit') return confirm(d, `${E.wordsOf(e, c.lang)} ${L(c, 'Record it anyway?', 'Niandike hata hivyo?')}`); throw e; }
     return say(n, L(c, `${cu.name} now owes ${kes(balances(n.credit_ledger).get(cu.id) ?? 0)}.`, `${cu.name} sasa anadaiwa ${kes(balances(n.credit_ledger).get(cu.id) ?? 0)}.`));
   } },
   record_payment: { about: 'Record money a customer paid towards their balance.', who: STALL, schema: { customer: name, amount_kes: amount, method: z.enum(['cash', 'mpesa']).default('cash') }, run: (d, a, c) => {
@@ -404,7 +404,7 @@ export function runTool(d: FruitData, tool: string, args: unknown, c: ToolCtx): 
     return t.run(d, parsed.data, { ...c, actor: { ...c.actor, now: c.now.toISOString() } });
   } catch (e) {
     if (e instanceof Ask) return { ok: false, data: d, text: e.message, ask: true, next: e.next };
-    if (e instanceof WriteError) return { ok: false, data: d, text: e.message };
+    if (e instanceof WriteError) return { ok: false, data: d, text: E.wordsOf(e, c.lang) };
     throw e;
   }
 }

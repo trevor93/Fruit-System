@@ -27,14 +27,14 @@ const text = (s: unknown, n: number) => String(s ?? '').replace(/[\p{Cc}<>]/gu, 
 export function placeOrder(d0: FruitData, i: PublicOrder, now = new Date()): { data: FruitData; order: Order } {
   const a: Actor = { id: null, role: 'owner', kind: 'system', now: now.toISOString() };
   const phone = normalizePhone(text(i.phone, 20));
-  if (!phone) throw new WriteError('bad_phone', 'Write a Kenyan phone number, like 0712 345 678.');
+  if (!phone) throw new WriteError('bad_phone', 'Write a Kenyan phone number, like 0712 345 678.', 'Andika nambari ya simu ya Kenya, kama 0712 345 678.');
   const name = text(i.name, 60);
-  if (name.length < 2) throw new WriteError('need_name', 'Write your name.');
+  if (name.length < 2) throw new WriteError('need_name', 'Write your name.', 'Andika jina lako.');
   const items = (Array.isArray(i.items) ? i.items : []).filter((x) => x && Number.isInteger(x.qty) && x.qty > 0 && x.qty <= 200).slice(0, 20);
   const shown = new Set(shopInfo(d0).items.map((x) => x.id));
-  if (!items.length || !items.every((x) => shown.has(x.id))) throw new WriteError('empty', 'Choose what you want first.');
+  if (!items.length || !items.every((x) => shown.has(x.id))) throw new WriteError('empty', 'Choose what you want first.', 'Chagua unachotaka kwanza.');
   const today = businessDay(now, biz(d0).business_day_start);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(i.day) || i.day < today || i.day > addDays(today, 30)) throw new WriteError('bad_date', 'Choose a day in the next 30 days.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(i.day) || i.day < today || i.day > addDays(today, 30)) throw new WriteError('bad_date', 'Choose a day in the next 30 days.', 'Chagua siku ndani ya siku 30 zijazo.');
   const window = /^(asubuhi|mchana|jioni|([01]\d|2[0-3]):[0-5]\d)$/.test(i.window) ? i.window : 'asubuhi';
   const zones = biz(d0).settings.zone_fees;
   const zone = i.zone && Object.prototype.hasOwnProperty.call(zones, i.zone) ? i.zone : '';
