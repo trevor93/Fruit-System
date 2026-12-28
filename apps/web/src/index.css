@@ -65,7 +65,7 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border-radius
 /* The freshness ribbon (11.5): colour says when it must sell, length says how many days are left. */
 .ribbon { height: 6px; border-radius: 99px; background: var(--line-strong); overflow: hidden; }
 .ribbon > i { display: block; height: 100%; border-radius: 99px; transition: width 500ms var(--ease); }
-/* Every fruit stands on the same soft light, so photographs and drawings look like one shelf. */
+/* Every fruit stands on the same soft light, so our photographs and the owner's own look like one shelf. */
 .plate { background: radial-gradient(75% 60% at 50% 38%, color-mix(in oklab, var(--lamp) 20%, transparent), transparent 72%); }
 .fruit { filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.32)); }
 [data-theme='light'] .fruit { filter: drop-shadow(0 4px 5px rgba(60, 35, 10, 0.2)); }
@@ -128,4 +128,5 @@ html[data-lbar-away] { --tab-h: 0px !important; } /* the phone's keyboard is ope
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; color: #000; }
+  .fruit { filter: none; } /* a shadow would print the photograph soft */
 }

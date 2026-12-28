@@ -876,8 +876,8 @@ SMS-forwarder app is optional and only with the owner's informed consent.
   cartoon fruit with faces, no emoji in UI chrome (Lucide icons only; emoji only in chat copy), no identical card
   grids, no centred-everything, no gray-on-gray, no placeholder text, no ALL-CAPS eyebrow labels over every heading.
 - ✅ One focal point per screen, real hierarchy, natural asymmetry, plain Kiswahili copy, numbers you can read from a
-  metre away in sunlight. Real photographs of the owner's own fruit (taken at onboarding) on the sale tiles, or a flat
-  colour chip until they exist.
+  metre away in sunlight. Real photographs of the owner's own fruit (taken at onboarding) on the sale tiles, or our own
+  photographs of the same fruit until they exist (the founder, 28 Dec 2026, DECISIONS D38).
 
 ### 11.2 Two layers: the product and the client's brand
 The **product** (Fruit System) owns layout, type, status colours and motion. The **client's brand pack** owns the
