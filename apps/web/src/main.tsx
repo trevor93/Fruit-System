@@ -1,13 +1,13 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import { App } from './app/App';
 import { boot } from './lib/store';
+import { startUpdates } from './lib/update';
 import './liquid-bar.css';
 import './index.css';
 
 void boot();
-registerSW({ immediate: true });
+startUpdates();
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <App />

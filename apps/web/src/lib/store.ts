@@ -74,6 +74,7 @@ function save() {
 }
 /** Resolves when everything written so far is on the phone's disk. */
 export const settled = () => saving;
+export const saved = () => !unsaved.length;
 let onQueued: () => void = () => undefined;
 export const setOnQueued = (fn: () => void) => { onQueued = fn; };
 

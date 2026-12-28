@@ -38,6 +38,8 @@ export const nav = {
 type Close = () => void;
 const open: Array<{ close: { current: Close } }> = [];
 
+export const anyOpen = () => open.length > 0;
+
 function pushOverlayEntry() {
   if (nav.overlayEntry || !nav.cur) return;
   nav.overlayEntry = true;
