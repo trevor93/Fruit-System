@@ -1,4 +1,5 @@
 // Kiswahili, the Nairobi market way. The same keys as en.ts; TypeScript checks it.
+import { cap } from '@fruit/shared';
 import type { Dict } from './index';
 
 export const sw: Dict = {
@@ -253,8 +254,8 @@ export const sw: Dict = {
   count_hint: 'Andika unachoona. Acha usichohesabu.',
   save_count: (n: number) => `Hifadhi ${n}`,
   count_good: 'Hesabu iko sawa',
-  count_extra: 'Una zaidi ya iliyoandikwa. Imerekebishwa.',
-  count_missing: (x: string | number, k: string) => `${x} hazipo${k ? `, ${k}` : ''}`,
+  count_extra: (x: string) => `${cap(x)} zaidi ya zilizoandikwa. Imerekebishwa.`,
+  count_missing: (x: string | number, k: string) => `${cap(String(x))} hazipo${k ? `, ${k}` : ''}`,
   count_batch_title: (x: string) => `Hesabu kreti hii ya ${x}`,
   count_batch_hint: 'Andika zilizokuja kweli. Gharama ya kila moja itafuata.',
   counted_pieces: 'Zilizohesabiwa',

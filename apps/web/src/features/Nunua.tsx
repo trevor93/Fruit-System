@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Banknote, HandCoins, Plus, X } from 'lucide-react';
 import { MpesaIcon } from '@/components/ServiceIcons';
 import {
-  buyingPlan, kes, landedCosts, lastPackSize, packs as packText, pricePurchase, recordPurchase, saveSupplier, sum, supplierBalances, units, type Pack, type PayMethod, type Product, type Ripeness,
+  bought, buyingPlan, kes, landedCosts, lastPackSize, pricePurchase, recordPurchase, saveSupplier, sum, supplierBalances, units, type Pack, type PayMethod, type Product, type Ripeness,
 } from '@fruit/shared';
 import { useApp, useCan, useDay } from '@/lib/store';
 import { pick, useT } from '@/i18n';
@@ -42,7 +42,7 @@ export function Nunua() {
   const goods = sum(lines, (l) => numOf(l.cost));
   const landed = landedCosts(lines.map((l) => ({ cost_kes: numOf(l.cost) })), numOf(transport) + numOf(fees));
   const owed = supplierBalances(data.supplier_ledger);
-  const unitsOf = (l: Line, p: Product): number | null => (numOf(l.qty) ? (p.stock_unit === 'gram' ? Math.round(Number(l.qty) * 1000) : numOf(l.qty)) : l.pack === 'piece' ? l.packs : ((x) => (x ? x * l.packs : null))(lastPackSize(data, p.id, l.pack) ?? p.pieces_per_crate_hint));
+  const unitsOf = (l: Line, p: Product): number | null => (numOf(l.qty) ? (p.stock_unit === 'gram' ? Math.round(Number(l.qty) * 1000) : numOf(l.qty)) : l.pack === 'piece' ? l.packs * (p.stock_unit === 'gram' ? 1000 : 1) : ((x) => (x ? x * l.packs : null))(lastPackSize(data, p.id, l.pack) ?? p.pieces_per_crate_hint));
   // A seller does not price the fruit, but says what left the box, or the box looks short when they close.
   const took = !owner && box && method !== 'mpesa';
   const ready = lines.length > 0 && (!took || numOf(paid) > 0) && lines.every((l) => unitsOf(l, data.products.find((p) => p.id === l.product_id)!)) && (!owner || lines.every((l) => numOf(l.cost) > 0));
@@ -50,7 +50,7 @@ export function Nunua() {
   const save = () => {
     const ok = act((d, a) => recordPurchase(d, a, {
       supplier_id: supplier, method, transport_kes: numOf(transport), fees_kes: numOf(fees), from_box: box, paid_kes: method === 'credit' || took ? numOf(paid) : undefined,
-      lines: lines.map((l) => { const p = d.products.find((x) => x.id === l.product_id)!; return { product_id: l.product_id, packs: l.packs, pack: l.pack, qty: l.qty ? unitsOf(l, p) : null, cost_kes: numOf(l.cost), ripeness: l.ripeness, grade: l.grade || null }; }),
+      lines: lines.map((l) => { const p = d.products.find((x) => x.id === l.product_id)!; return { product_id: l.product_id, packs: l.packs, pack: l.pack, qty: l.qty || l.pack === 'piece' ? unitsOf(l, p) : null, cost_kes: numOf(l.cost), ripeness: l.ripeness, grade: l.grade || null }; }),
     }).data, t.bought_ok);
     if (ok) { setLines([]); setTransport(''); setFees(''); setPaid(''); go('stoo'); }
   };
@@ -69,7 +69,7 @@ export function Nunua() {
               <div className="mt-3 grid gap-3">
                 <div className="flex items-center gap-3">
                   <Stepper label={t.packs} value={l.packs} min={1} max={500} onChange={(packs) => set(l.key, { packs })} />
-                  <select aria-label={t.pack} className={inputCls} value={l.pack} onChange={(e) => set(l.key, { pack: e.target.value as Pack })}>{(['crate', 'sack', 'box', 'bunch', 'piece'] as Pack[]).map((x) => <option key={x} value={x}>{t[`pack_${x}`]}</option>)}</select>
+                  <select aria-label={t.pack} className={inputCls} value={l.pack} onChange={(e) => set(l.key, { pack: e.target.value as Pack, ...(e.target.value === 'piece' ? { qty: '' } : {}) })}>{(['crate', 'sack', 'box', 'bunch', 'piece'] as Pack[]).map((x) => <option key={x} value={x}>{x === 'piece' && p.stock_unit === 'gram' ? t.pack_kg : t[`pack_${x}`]}</option>)}</select>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   {l.pack !== 'piece' && <Field label={p.stock_unit === 'gram' ? t.weighed_kg : t.counted_pieces}><input className={cx(inputCls, 'num')} inputMode="decimal" value={l.qty} placeholder={n && !l.qty ? `≈ ${units(n, p.stock_unit)}` : '?'} onChange={(e) => set(l.key, { qty: e.target.value })} /></Field>}
@@ -88,7 +88,7 @@ export function Nunua() {
           {lines.length > 0 && <H2>{t.add_more}</H2>}
           <div className="grid grid-cols-3 gap-2">
             {fruit.map((p) => { const w = plan.lines.find((x) => x.product_id === p.id); return (
-              <button key={p.id} onClick={() => addLine(p)} className="press flex min-h-[96px] flex-col items-center justify-center gap-1 nm-card !rounded-panel px-1 py-2 text-center"><FruitArt k={artKey(p)} photo={p.photo} size={38} /><span className="text-s14 font-bold leading-tight">{pick(lang, p)}</span>{w && !lines.length && <span className="text-[13px] leading-tight text-accent">{t.buy_n(packText(w.packs, w.pack, lang))}</span>}</button>
+              <button key={p.id} onClick={() => addLine(p)} className="press flex min-h-[96px] flex-col items-center justify-center gap-1 nm-card !rounded-panel px-1 py-2 text-center"><FruitArt k={artKey(p)} photo={p.photo} size={38} /><span className="text-s14 font-bold leading-tight">{pick(lang, p)}</span>{w && !lines.length && <span className="text-[13px] leading-tight text-accent">{t.buy_n(bought(data, w, lang))}</span>}</button>
             ); })}
           </div>
         </>
@@ -133,7 +133,7 @@ function Recent() {
       <List>
         {rows.map((p) => {
           const ls = data.purchase_lines.filter((l) => l.purchase_id === p.id);
-          return <Row key={p.id} title={ls.map((l) => `${pick(lang, data.products.find((x) => x.id === l.product_id))} ${packText(l.packs, l.pack, lang)}`).join(', ')} sub={`${new Date(p.bought_at).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' })} · ${data.suppliers.find((s) => s.id === p.supplier_id)?.name ?? t.at_market}`}
+          return <Row key={p.id} title={ls.map((l) => `${pick(lang, data.products.find((x) => x.id === l.product_id))} ${bought(data, l, lang)}`).join(', ')} sub={`${new Date(p.bought_at).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi' })} · ${data.suppliers.find((s) => s.id === p.supplier_id)?.name ?? t.at_market}`}
             value={!can('see_costs') ? undefined : p.priced ? kes(sum(ls, (l) => l.cost_kes) + p.transport_kes + p.fees_kes) : <span className="text-s14 text-ripe">{t.add_price}</span>} onClick={can('see_costs') && !p.priced ? () => setOpen(p.id) : undefined} />;
         })}
       </List>
@@ -154,7 +154,7 @@ function PriceSheet({ id, onClose }: { id: string; onClose: () => void }) {
     <Sheet open onClose={onClose} title={t.add_price} footer={<Btn big className="w-full" disabled={!lines.every((l) => numOf(v[l.id] ?? '') > 0)} onClick={() => { if (act((d, a) => pricePurchase(d, a, id, Object.fromEntries(lines.map((l) => [l.id, numOf(v[l.id] ?? '')])), { transport_kes: numOf(transport) }), t.saved)) onClose(); }}>{t.save}</Btn>}>
       <div className="grid gap-3">
         {p.from_box && p.paid_kes > 0 && <p className="text-s16">{t.seller_took(data.staff.find((s) => s.id === p.staff_id)?.name ?? '', kes(p.paid_kes))}</p>}
-        {lines.map((l) => <Field key={l.id} label={`${pick(lang, data.products.find((x) => x.id === l.product_id))}, ${packText(l.packs, l.pack, lang)}`}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={v[l.id] ?? ''} onChange={(e) => setV({ ...v, [l.id]: e.target.value })} /></Field>)}
+        {lines.map((l) => <Field key={l.id} label={`${pick(lang, data.products.find((x) => x.id === l.product_id))}, ${bought(data, l, lang)}`}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={v[l.id] ?? ''} onChange={(e) => setV({ ...v, [l.id]: e.target.value })} /></Field>)}
         <Field label={t.transport}><input className={cx(inputCls, 'num')} inputMode="numeric" value={transport} onChange={(e) => setTransport(e.target.value)} /></Field>
       </div>
     </Sheet>

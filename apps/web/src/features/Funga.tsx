@@ -2,7 +2,7 @@
 // and tomorrow's buying list.
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import { addDays, brief, buyingPlan, closeDay, countDenominations, dayMoney, DENOMINATIONS, expectedNow, hhmm, kes, packs, type FruitData } from '@fruit/shared';
+import { addDays, brief, buyingPlan, closeDay, countDenominations, dayMoney, DENOMINATIONS, expectedNow, hhmm, bought, kes, listOf, missingIn, amountOf, type FruitData } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser } from '@/lib/store';
 import { pick, useBiz, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
@@ -40,7 +40,7 @@ export function Funga() {
   const [notes, setNotes] = useState<Record<number, string>>({});
   const [note, setNote] = useState('');
   const [left, setLeft] = useState<Record<string, 'spoil' | 'own_use' | 'keep'>>({});
-  const [result, setResult] = useState<{ variance: number; missing_units: number; missing_kes: number | null } | null>(null);
+  const [result, setResult] = useState<{ variance: number; count_id: string | null; missing_kes: number | null } | null>(null);
   const money = useMemo(() => dayMoney(data, day, user.id), [data, day, user.id]);
   const [again] = useState(before);
   const cash = countDenominations(Object.fromEntries(Object.entries(notes).map(([k, v]) => [k, numOf(v)])));
@@ -105,7 +105,7 @@ export function Funga() {
 }
 const Back = ({ onClick }: { onClick: () => void }) => { const t = useT(); return <button onClick={onClick} className="press -ml-2 flex min-h-[48px] items-center gap-1 text-s16 font-semibold text-accent"><ChevronLeft size={20} />{t.back}</button>; };
 
-function Done({ r, expected, cash, tolerance, data, day, onEnd }: { r: { variance: number; missing_units: number; missing_kes: number | null }; expected: number; cash: number; tolerance: number; data: FruitData; day: string; onEnd: () => void }) {
+function Done({ r, expected, cash, tolerance, data, day, onEnd }: { r: { variance: number; count_id: string | null; missing_kes: number | null }; expected: number; cash: number; tolerance: number; data: FruitData; day: string; onEnd: () => void }) {
   const t = useT();
   const lang = useApp((s) => s.lang);
   const can = useCan();
@@ -113,6 +113,9 @@ function Done({ r, expected, cash, tolerance, data, day, onEnd }: { r: { varianc
   const right = Math.abs(r.variance) <= tolerance;
   const [play, setPlay] = useState(0);
   useEffect(() => { const id = setTimeout(() => setPlay(1), 500); return () => clearTimeout(id); }, []);
+  const count = data.stock_counts.find((x) => x.id === r.count_id);
+  const gone = count ? missingIn(data, count, lang) : '';
+  const extra = count ? listOf(count.lines.filter((l) => l.counted > l.expected).flatMap((l) => { const p = data.products.find((x) => x.id === l.product_id); return p ? [amountOf(p, l.counted - l.expected, lang)] : []; }), lang) : '';
   const plan = can('buy') ? buyingPlan(data, addDays(day, 1)) : null;
   const lines = can('see_profit') ? brief(data, 'evening', new Date(), lang) : [];
   return (
@@ -124,9 +127,9 @@ function Done({ r, expected, cash, tolerance, data, day, onEnd }: { r: { varianc
         <p className="wide mt-5 text-s28 font-extrabold leading-tight" data-testid="variance">{r.variance === 0 ? t.cash_right : r.variance > 0 ? t.cash_over(kes(r.variance)) : t.cash_short(kes(-r.variance))}</p>
         <p className="text-s16 text-dim">{t.expected_counted(kes(expected), kes(cash))}</p>
       </section>
-      {r.missing_units > 0 && <Card className="mt-4"><p className="text-s16 font-bold text-ripe">{t.count_missing(r.missing_units, r.missing_kes ? kes(r.missing_kes) : '')}</p></Card>}
+      {(gone || extra) && <Card className="mt-4">{gone && <p className="text-s16 font-bold text-ripe">{t.count_missing(gone, can('see_costs') && r.missing_kes ? kes(r.missing_kes) : '')}</p>}{extra && <p className="text-s16 text-dim">{t.count_extra(extra)}</p>}</Card>}
       {!!lines.length && <><H2>{t.evening_summary}</H2><Card><ul className="grid gap-2">{lines.map((l) => <li key={l} className="text-s16">{l}</li>)}</ul></Card></>}
-      {plan && !!plan.lines.length && <><H2>{t.plan_tomorrow}</H2><List>{plan.lines.map((l) => { const p = data.products.find((x) => x.id === l.product_id)!; return <Row key={l.product_id} icon={<FruitArt k={artKey(p)} photo={p.photo} size={34} />} title={pick(lang, p)} sub={packs(l.packs, l.pack, lang)} value={can('see_costs') && l.cost_kes ? kes(l.cost_kes) : undefined} />; })}</List></>}
+      {plan && !!plan.lines.length && <><H2>{t.plan_tomorrow}</H2><List>{plan.lines.map((l) => { const p = data.products.find((x) => x.id === l.product_id)!; return <Row key={l.product_id} icon={<FruitArt k={artKey(p)} photo={p.photo} size={34} />} title={pick(lang, p)} sub={bought(data, l, lang)} value={can('see_costs') && l.cost_kes ? kes(l.cost_kes) : undefined} />; })}</List></>}
       <Btn big className="mt-6 w-full" onClick={onEnd}>{t.done}</Btn>
     </div>
   );

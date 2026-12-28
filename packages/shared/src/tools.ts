@@ -1,25 +1,27 @@
 // The assistant's tools (section 9.3), one implementation: the offline assistant on the phone runs them on its copy of
 // the book, and agent/fruit-mcp runs the same code for the live Hermes assistant. Every number in a reply comes from here.
 import { z } from 'zod';
-import { alerts, COMPLIANCE_NAMES, countAlarm, sellToday } from './alerts';
-import { packs as packText } from './briefs';
+import { alerts, COMPLIANCE_NAMES, countAlarm, missingIn, sellToday } from './alerts';
+import { bought, packs as packText } from './briefs';
 import { type Card, type CardRow, isSticker, STICKERS, type StickerId } from './cards';
 import { dayMoney } from './cash';
-import { CONFIRM_ABOVE, named, wordsFor } from './catalogue';
+import { amountOf, CONFIRM_ABOVE, listOf, named, wordsFor } from './catalogue';
 import { dueList } from './compliance';
 import * as E from './engine';
 import { type Actor, WriteError } from './engine';
 import { findByName } from './fuzzy';
-import { type Vocab, BASE_VOCAB } from './intent';
+import { type Vocab, type Waiting, BASE_VOCAB } from './intent';
 import { balances, debtors, reminderText, supplierBalances } from './ledger';
-import { addDays, businessDay, kes, num, round5, sum, unitPrice, units, weight } from './money';
+import { addDays, businessDay, cap, kes, num, round5, sum, unitPrice, units, weight } from './money';
 import { buyingPlan } from './plan';
 import { report, periodDays, type Period } from './reports';
 import { onHand, openBatches, productOnHand } from './stock';
 import { biz, type ComplianceKind, type Customer, type FruitData, type ID, type ItemKind, type Lang, type OrderStatus, type PriceItem, type Product, type Supplier } from './types';
 
 export interface ToolCtx { actor: Actor; lang: Lang; now: Date; confirmed?: boolean }
-export interface ToolResult { ok: boolean; data: FruitData; text: string; card?: Card; sticker?: StickerId; confirm?: string; ask?: boolean; json?: unknown }
+export interface ToolResult { ok: boolean; data: FruitData; text: string; card?: Card; sticker?: StickerId; confirm?: string; ask?: boolean; json?: unknown;
+  /** The question at the end wants an amount: this call, with the amount added, is what the answer means. */
+  next?: Waiting }
 
 const METHOD = z.enum(['cash', 'mpesa', 'credit']).default('cash');
 const PERIOD = z.enum(['today', 'yesterday', 'week', 'month']).default('today');
@@ -46,7 +48,21 @@ export const vocabOf = (d: FruitData): Vocab[] => {
   const mine = d.products.filter((p) => p.active && p.kind === 'fruit').map((p) => ({ name: p.name_en, words: wordsFor(p) }));
   return mine.length ? [...mine, ...BASE_VOCAB.filter((b) => !mine.some((m) => m.name === b.name))] : BASE_VOCAB;
 };
-class Ask extends Error {}
+class Ask extends Error { constructor(message: string, public next?: Waiting) { super(message); } }
+/** What someone said, in the units the fruit is kept in. By weight: a plain number is kilos, as on the till. By the
+ *  piece: a weight becomes pieces when the book knows what one weighs. Nothing said: ask, never guess. */
+function inStock(c: ToolCtx, p: Product, n: number | undefined, grams: number | undefined, next?: Waiting): number {
+  const many = named(p, 2);
+  if (p.stock_unit === 'gram') {
+    if (grams !== undefined) return Math.round(grams);
+    // A plain 200 is more likely grams, or a count of the berries: nobody means 200 kilos without saying so.
+    return n === undefined || n >= 100 ? askFor(L(c, `How many kilos ${many}?`, `Kilo ngapi za ${p.name_sw.toLowerCase()}?`), next) : Math.round(n * 1000);
+  }
+  if (grams === undefined) return n ?? askFor(L(c, `How many ${many}?`, `${p.name_sw} ngapi?`), next);
+  if (!p.grams_per_piece_hint) return askFor(L(c, `I count ${many} one by one. How many are there?`, `${p.name_sw} nazihesabu moja moja. Ni ngapi?`), next);
+  return Math.round(grams / p.grams_per_piece_hint);
+}
+const askFor = (text: string, next?: Waiting): never => { throw new Ask(text, next); };
 function product(d: FruitData, c: ToolCtx, q: string): Product {
   const live = d.products.filter((p) => p.active);
   const exact = live.filter((p) => wordsFor(p).includes(q.toLowerCase()));
@@ -142,29 +158,49 @@ export const TOOLS: Record<string, Tool> = {
   get_today: { about: 'Money taken today: total, cash, M-Pesa, credit.', who: STALL, schema: {}, run: (d, _a, c) => money(d, c, 'today') },
   get_summary: { about: 'Money taken in a period.', who: STALL, schema: { period: PERIOD }, run: (d, a, c) => money(d, c, a.period) },
   record_purchase: { about: 'Record fruit bought. Sellers record counts; the owner adds prices. Without a count, an estimate is recorded.', who: STALL,
-    schema: { supplier: name.optional(), lines: z.array(z.object({ product: name, packs: z.number().positive().max(10_000).default(1), pack: z.enum(['crate', 'sack', 'box', 'bunch', 'piece']).default('crate'), qty: z.number().positive().max(10_000_000).optional().describe('Pieces (or grams) counted in all'), cost_kes: amount.optional().describe('Paid for this line in all') })).min(1).max(30), transport_kes: z.number().int().nonnegative().optional(), fees_kes: z.number().int().nonnegative().optional(), method: METHOD },
+    schema: { supplier: name.optional(), lines: z.array(z.object({ product: name, packs: z.number().positive().max(10_000).optional().describe('How many crates, sacks, boxes or bunches; with pack "piece", the pieces, or the kilos of fruit sold by weight'), pack: z.enum(['crate', 'sack', 'box', 'bunch', 'piece']).default('crate'), qty: z.number().positive().max(100_000).optional().describe('Pieces counted in all, or kilos of fruit sold by weight'), grams: z.number().positive().max(10_000_000).optional().describe('Weighed in all'), cost_kes: amount.optional().describe('Paid for this line in all') })).min(1).max(30), transport_kes: z.number().int().nonnegative().optional(), fees_kes: z.number().int().nonnegative().optional(), method: METHOD },
     run: (d, a, c) => {
-      const lines = a.lines.map((l: any) => ({ product_id: product(d, c, l.product).id, packs: Math.round(l.packs), pack: l.pack, qty: l.qty ?? null, cost_kes: l.cost_kes ?? null }));
+      const fruit = (l: { product_id: ID }) => d.products.find((p) => p.id === l.product_id) as Product;
+      const lines: E.BuyLineInput[] = a.lines.map((l: any) => {
+        const p = product(d, c, l.product);
+        const next = a.lines.length === 1 ? { tool: 'record_purchase', args: a } : undefined;
+        const loose = l.pack === 'piece' || (l.packs === undefined && (l.qty ?? l.grams) !== undefined);
+        if (l.packs === undefined && l.qty === undefined && l.grams === undefined) askFor(p.stock_unit === 'gram' ? L(c, `How many kilos or boxes ${named(p, 2)} did you buy?`, `Umenunua kilo au boksi ngapi za ${p.name_sw.toLowerCase()}?`) : L(c, `How many ${named(p, 2)} did you buy, or how many crates?`, `Umenunua ${p.name_sw.toLowerCase()} ngapi, au kreti ngapi?`), next);
+        if (!loose && l.packs % 1 && l.qty === undefined && l.grams === undefined) askFor(L(c, `How many ${named(p, 2).replace(/^of /, 'kilos of ')} were in it?`, p.stock_unit === 'gram' ? `Ilikuwa na kilo ngapi za ${p.name_sw.toLowerCase()}?` : `Ilikuwa na ${p.name_sw.toLowerCase()} ngapi?`));
+        const qty = loose ? Math.max(1, inStock(c, p, l.qty ?? l.packs, l.grams)) : l.qty === undefined && l.grams === undefined ? null : Math.max(1, inStock(c, p, l.qty, l.grams));
+        return { product_id: p.id, packs: loose ? 1 : Math.max(1, Math.round(l.packs ?? 1)), pack: loose ? 'piece' : l.pack, qty, cost_kes: l.cost_kes ?? null };
+      });
       const total = sum(lines as Array<{ cost_kes: number | null }>, (l) => l.cost_kes ?? 0);
-      const text = lines.map((l: any) => `${l.pack === 'piece' ? num(l.packs) : packText(l.packs, l.pack, c.lang)} ${l.pack === 'piece' && c.lang === 'en' ? named(d.products.find((p) => p.id === l.product_id) as Product, l.packs) : pn(c, d.products.find((p) => p.id === l.product_id)).toLowerCase()}`).join(', ');
+      const text = lines.map((l, k) => {
+        const p = fruit(l);
+        const weighed = p.stock_unit === 'piece' && a.lines[k].grams ? ` (${weight(a.lines[k].grams)})` : '';
+        if (l.pack === 'piece') return amountOf(p, l.qty as number, c.lang) + weighed;
+        const name = p.stock_unit === 'gram' ? p.name_en.toLowerCase() : named(p, 2);
+        return L(c, `${packText(l.packs, l.pack, 'en')} of ${name}`, `${p.name_sw.toLowerCase()} ${packText(l.packs, l.pack, 'sw')}`) + (l.qty ? ` (${units(l.qty, p.stock_unit)})` : '');
+      }).join(', ');
       if (big(c, total)) return confirm(d, L(c, `Record ${text} for ${kes(total)}?`, `Niandike ${text}, ${kes(total)}?`));
       const r = E.recordPurchase(d, c.actor, { supplier_id: a.supplier ? supplier(d, c, a.supplier).id : null, lines, transport_kes: a.transport_kes, fees_kes: a.fees_kes, method: a.method });
       const est = r.data.purchase_lines.filter((l) => l.purchase_id === r.purchase_id && l.estimated);
+      const one = est.length === 1 ? fruit(est[0] as { product_id: ID }) : null;
+      // One fruit: the number alone, in kilos for fruit kept by weight. Several: each with its name, or nobody can answer.
+      const guess = one ? units((est[0] as { qty_received: number }).qty_received, one.stock_unit) : listOf(est.map((l) => amountOf(fruit(l), l.qty_received, c.lang)), c.lang);
       const b = r.data.batches.filter((x) => r.data.purchase_lines.some((l) => l.id === x.purchase_line_id && l.purchase_id === r.purchase_id));
       const costs = c.actor.role === 'owner' && total > 0;
       return say(r.data, L(c, `Recorded: ${text}${costs ? `, ${kes(total)}${a.transport_kes ? ` and transport ${kes(a.transport_kes)}` : ''}` : ''}.`, `Nimeandika: ${text}${costs ? `, ${kes(total)}${a.transport_kes ? ` na usafiri ${kes(a.transport_kes)}` : ''}` : ''}.`)
-        + (est.length ? L(c, ` I used an estimate of ${num(sum(est, (l) => l.qty_received))}. How many did you count?`, ` Nimetumia makadirio ya ${num(sum(est, (l) => l.qty_received))}. Umehesabu ngapi?`) : ''), {
+        + (est.length ? L(c, ` I used an estimate of ${guess}. ${one?.stock_unit === 'gram' ? 'How much did it weigh?' : 'How many did you count?'}`, ` Nimetumia makadirio ya ${guess}. ${one?.stock_unit === 'gram' ? 'Zilikuwa kilo ngapi?' : 'Umehesabu ngapi?'}`) : ''), {
+        next: one ? { tool: 'count_received', args: { product: one.name_en }, near: (est[0] as { qty_received: number }).qty_received / (one.stock_unit === 'gram' ? 1000 : 1) } : undefined,
         card: { type: 'receipt', title: L(c, 'Bought', 'Manunuzi'), rows: b.map((x) => ({ label: pn(c, d.products.find((p) => p.id === x.product_id)), sub: `${show(d, x.product_id, x.qty_in)}${x.estimated ? L(c, ' (estimate)', ' (makadirio)') : ''}`, value: costs && x.unit_cost_kes_milli ? priceOf(d, c, x.product_id, x.unit_cost_kes_milli) : undefined })), total: costs ? kes(total) : undefined },
         sticker: 'full_crate', json: { purchase_id: r.purchase_id, estimated: est.length > 0 },
       });
     } },
-  count_received: { about: 'The pieces counted in the last crate of a fruit: corrects an estimate and its cost per piece.', who: STALL, schema: { product: name, counted: z.number().positive().max(10_000_000) }, run: (d, a, c) => {
+  count_received: { about: 'The pieces counted in the last crate of a fruit: corrects an estimate and its cost per piece.', who: STALL, schema: { product: name, counted: z.number().positive().max(100_000).optional().describe('Pieces, or kilos for fruit sold by weight'), grams: z.number().positive().max(10_000_000).optional().describe('Weighed on the scale') }, run: (d, a, c) => {
     const p = product(d, c, a.product);
+    const counted = inStock(c, p, a.counted, a.grams, { tool: 'count_received', args: { product: a.product } });
     const b = d.batches.filter((x) => x.product_id === p.id && x.purchase_line_id).sort((x, y) => y.received_at.localeCompare(x.received_at))[0];
     if (!b) return ask(d, L(c, `There is no purchase of ${p.name_en.toLowerCase()} to correct. What did you buy?`, `Hakuna manunuzi ya ${p.name_sw.toLowerCase()} ya kusahihisha. Umenunua nini?`));
-    const data = E.countReceived(d, c.actor, b.id, a.counted);
+    const data = E.countReceived(d, c.actor, b.id, counted);
     const cost = data.batches.find((x) => x.id === b.id)?.unit_cost_kes_milli;
-    return say(data, L(c, `Counted: ${show(d, p.id, a.counted)} ${named(p, a.counted)}${c.actor.role === 'owner' && cost ? `, ${priceOf(d, c, p.id, cost)}` : ''}.`, `Zimehesabiwa: ${p.name_sw} ${show(d, p.id, a.counted)}${c.actor.role === 'owner' && cost ? (p.stock_unit === 'gram' ? `, ${priceOf(d, c, p.id, cost)}` : `, moja ${kes(cost / 1000)}`) : ''}.`));
+    return say(data, L(c, `Counted: ${amountOf(p, counted, 'en')}${c.actor.role === 'owner' && cost ? `, ${priceOf(d, c, p.id, cost)}` : ''}.`, `Zimehesabiwa: ${p.name_sw} ${show(d, p.id, counted)}${c.actor.role === 'owner' && cost ? (p.stock_unit === 'gram' ? `, ${priceOf(d, c, p.id, cost)}` : `, moja ${kes(cost / 1000)}`) : ''}.`));
   } },
   get_stock: { about: 'What is on hand, by fruit, with the days left of the oldest batch.', who: STALL, schema: { product: name.optional() }, run: (d, a, c) => {
     const ps = a.product ? [product(d, c, a.product)] : d.products.filter((p) => p.active && productOnHand(d, p.id) > 0);
@@ -178,22 +214,26 @@ export const TOOLS: Record<string, Tool> = {
     const rows = list.map((s) => ({ label: pn(c, d.products.find((p) => p.id === s.batch.product_id)), value: show(d, s.batch.product_id, s.units), sub: `${s.days <= 0 ? L(c, 'today', 'leo') : L(c, `${s.days} days left`, `siku ${s.days}`)}${s.advice ? L(c, ', mark down to ', ', punguza hadi ') + offer(s.batch.product_id, s.advice.unit_milli) : ''}`, tone: (s.days <= 0 ? 'rot' : 'ripe') as CardRow['tone'] }));
     return say(d, rows.length ? L(c, 'Sell first: ', 'Uza kwanza: ') + rows.slice(0, 5).map((r) => `${r.label} ${r.value}`).join(', ') + '.' : L(c, 'Everything is fresh. Nothing has to go today.', 'Yote ni mabichi. Hakuna cha kuharakisha leo.'), { card: rows.length ? { type: 'list', title: L(c, 'Sell today', 'Ya kuuza leo'), rows, go: 'stoo' } : undefined, sticker: rows.length ? 'sell_soon' : 'fresh' });
   } },
-  record_spoilage: { about: 'Record spoiled fruit; the oldest batch is used first.', who: STALL, schema: { product: name, qty: z.number().positive().max(10_000_000).describe('Pieces, or grams for fruit sold by weight'), reason: z.enum(E.SPOIL_REASONS).default('imeoza') }, run: (d, a, c) => {
+  record_spoilage: { about: 'Record spoiled fruit; the oldest batch is used first.', who: STALL, schema: { product: name, qty: z.number().positive().max(100_000).optional().describe('Pieces, or kilos for fruit sold by weight'), grams: z.number().positive().max(10_000_000).optional().describe('Weighed on the scale'), reason: z.enum(E.SPOIL_REASONS).default('imeoza') }, run: (d, a, c) => {
     const p = product(d, c, a.product);
-    const r = E.recordSpoilage(d, c.actor, { product_id: p.id, qty: a.qty, reason: a.reason });
+    const qty = Math.max(1, inStock(c, p, a.qty, a.grams, { tool: 'record_spoilage', args: { product: a.product, reason: a.reason } }));
+    const r = E.recordSpoilage(d, c.actor, { product_id: p.id, qty, reason: a.reason });
     const lost = c.actor.role === 'owner' && r.lost_kes !== null ? r.lost_kes : null;
-    return say(r.data, L(c, `Recorded: ${show(d, p.id, a.qty)} ${named(p, a.qty)} spoiled${lost !== null ? `, ${kes(lost)} lost` : ''}.`, `Nimeandika: ${p.name_sw} ${show(d, p.id, a.qty)} zimeoza${lost !== null ? `, ${kes(lost)} zimepotea` : ''}.`), { json: { lost_kes: lost } });
+    return say(r.data, L(c, `Recorded: ${amountOf(p, qty, 'en')} spoiled${lost !== null ? `, ${kes(lost)} lost` : ''}.`, `Nimeandika: ${p.name_sw} ${show(d, p.id, qty)} zimeoza${lost !== null ? `, ${kes(lost)} zimepotea` : ''}.`), { json: { lost_kes: lost } });
   } },
-  mark_down: { about: 'Lower the price of the oldest batch of a fruit, e.g. 2 for 20.', who: OWNER, schema: { product: name, qty: z.number().positive().default(1).describe('Pieces, or kilos for fruit sold by weight'), price_kes: amount, from_day: day.optional() }, run: (d, a, c) => {
+  mark_down: { about: 'Lower the price of the oldest batch of a fruit, e.g. 2 for 20.', who: OWNER, schema: { product: name, qty: z.number().positive().default(1).describe('Pieces, or kilos for fruit sold by weight'), grams: z.number().positive().max(1_000_000).optional().describe('The price is for this weight'), price_kes: amount, from_day: day.optional() }, run: (d, a, c) => {
     const p = product(d, c, a.product);
+    if (a.grams && p.stock_unit === 'piece' && !p.grams_per_piece_hint) return ask(d, L(c, `I count ${named(p, 2)} one by one. What is the price of one?`, `${p.name_sw} nazihesabu moja moja. Moja ni bei gani?`));
     const open = openBatches(d, p.id);
     const b = open.find((x) => businessDay(x.received_at, biz(d).business_day_start) === a.from_day) ?? open[0];
     if (!b) return ask(d, L(c, `There is no ${p.name_en.toLowerCase()} in stock.`, `Hakuna ${p.name_sw.toLowerCase()} stoo.`));
-    const qty = p.stock_unit === 'gram' ? a.qty * 1000 : a.qty;
+    // Not rounded to whole pieces: a kilo of oranges is 5.6 of them, and the kilo price must come out as it was said.
+    const qty = p.stock_unit === 'gram' ? a.grams ?? a.qty * 1000 : a.grams ? a.grams / (p.grams_per_piece_hint as number) : a.qty;
+    const per = a.grams ? weight(a.grams) : show(d, p.id, qty);
     const milli = Math.round((a.price_kes * 1000) / qty);
     const below = milli < (b.unit_cost_kes_milli ?? 0);
-    if (below && !c.confirmed) return confirm(d, L(c, `That is below cost (${priceOf(d, c, p.id, b.unit_cost_kes_milli ?? 0)}). Mark the ${named(p, 2).replace(/^of /, '')} down to ${show(d, p.id, qty)} for ${kes(a.price_kes)}?`, `Hiyo ni chini ya gharama (${priceOf(d, c, p.id, b.unit_cost_kes_milli ?? 0)}). Nipunguze ${p.name_sw.toLowerCase()} ziwe ${show(d, p.id, qty)} kwa ${kes(a.price_kes)}?`));
-    return say(E.markDown(d, c.actor, b.id, milli, true), L(c, `Marked down: ${show(d, p.id, onHand(d, b))} ${named(p, 2)} now sell at ${show(d, p.id, qty)} for ${kes(a.price_kes)}.`, `Bei imepunguzwa: ${p.name_sw} ${show(d, p.id, onHand(d, b))} sasa ni ${show(d, p.id, qty)} kwa ${kes(a.price_kes)}.`));
+    if (below && !c.confirmed) return confirm(d, L(c, `That is below cost (${priceOf(d, c, p.id, b.unit_cost_kes_milli ?? 0)}). Mark the ${named(p, 2).replace(/^of /, '')} down to ${per} for ${kes(a.price_kes)}?`, `Hiyo ni chini ya gharama (${priceOf(d, c, p.id, b.unit_cost_kes_milli ?? 0)}). Nipunguze ${p.name_sw.toLowerCase()} ziwe ${per} kwa ${kes(a.price_kes)}?`));
+    return say(E.markDown(d, c.actor, b.id, milli, true), L(c, `Marked down: ${show(d, p.id, onHand(d, b))} ${named(p, 2)} now sell at ${per} for ${kes(a.price_kes)}.`, `Bei imepunguzwa: ${p.name_sw} ${show(d, p.id, onHand(d, b))} sasa ni ${per} kwa ${kes(a.price_kes)}.`));
   } },
   make_cups: { about: 'Record cups or jugs prepared; the recipe takes the fruit from stock.', who: STALL, schema: { item: name, count: z.number().int().positive().max(2000) }, run: (d, a, c) => {
     const t = tile(d, c, { product: a.item, unit: 'cup' });
@@ -202,13 +242,17 @@ export const TOOLS: Record<string, Tool> = {
   buying_plan: { about: 'What to buy for a day, in whole crates, with the budget.', who: STALL, schema: { date: day.optional() }, run: (d, a, c) => {
     const plan = buyingPlan(d, a.date ?? addDays(today(d, c), 1));
     const owner = c.actor.role === 'owner';
-    const rows = plan.lines.map((l) => ({ label: pn(c, d.products.find((p) => p.id === l.product_id)), sub: packText(l.packs, l.pack, c.lang) + (l.reserved ? L(c, `, ${num(l.reserved)} for orders`, `, ${num(l.reserved)} za oda`) : ''), value: owner && l.cost_kes ? kes(l.cost_kes) : undefined }));
+    const rows = plan.lines.map((l) => ({ label: pn(c, d.products.find((p) => p.id === l.product_id)), sub: bought(d, l, c.lang) + (Math.round(l.reserved) ? L(c, `, ${show(d, l.product_id, l.reserved)} for orders`, `, ${show(d, l.product_id, l.reserved)} za oda`) : ''), value: owner && l.cost_kes ? kes(l.cost_kes) : undefined }));
     return say(d, rows.length ? L(c, 'Buy: ', 'Nunua: ') + rows.slice(0, 6).map((r) => `${r.label} ${r.sub}`).join(', ') + (owner && plan.budget_kes ? L(c, `. About ${kes(plan.budget_kes)}.`, `. Karibu ${kes(plan.budget_kes)}.`) : '.') : L(c, 'The stock you have is enough.', 'Stoki uliyonayo inatosha.'), { card: rows.length ? { type: 'list', title: L(c, 'To buy', 'Ya kununua'), rows, total: owner && plan.budget_kes ? kes(plan.budget_kes) : undefined, go: 'nunua' } : undefined, json: owner ? plan : { day: plan.day, lines: plan.lines.map(({ cost_kes: _x, ...l }) => l) } });
   } },
-  record_stock_count: { about: 'Record what was counted on the stall; the difference is worked out.', who: STALL, schema: { lines: z.array(z.object({ product: name, counted: z.number().nonnegative().max(10_000_000) })).min(1).max(60) }, run: (d, a, c) => {
-    const r = E.recordCount(d, c.actor, a.lines.map((l: any) => ({ product_id: product(d, c, l.product).id, counted: l.counted })));
-    const g = countAlarm(r.data, r.data.stock_counts[r.data.stock_counts.length - 1] as FruitData['stock_counts'][number]);
-    return say(r.data, r.missing_units ? L(c, `Counted. ${num(r.missing_units)} missing${c.actor.role === 'owner' && g.kes ? `, about ${kes(g.kes)}` : ''}.`, `Zimehesabiwa. ${num(r.missing_units)} hazipo${c.actor.role === 'owner' && g.kes ? `, karibu ${kes(g.kes)}` : ''}.`) : L(c, 'Counted. The stock is right.', 'Zimehesabiwa. Stoki iko sawa.'), { sticker: r.missing_units ? undefined : 'well_done' });
+  record_stock_count: { about: 'Record what was counted on the stall; the difference is worked out.', who: STALL, schema: { lines: z.array(z.object({ product: name, counted: z.number().nonnegative().max(100_000).optional().describe('Pieces, or kilos for fruit sold by weight'), grams: z.number().nonnegative().max(10_000_000).optional().describe('Weighed on the scale') })).min(1).max(60) }, run: (d, a, c) => {
+    const r = E.recordCount(d, c.actor, a.lines.map((l: any) => { const p = product(d, c, l.product); return { product_id: p.id, counted: inStock(c, p, l.counted, l.grams, a.lines.length === 1 ? { tool: 'record_stock_count', args: a } : undefined) }; }));
+    const count = r.data.stock_counts[r.data.stock_counts.length - 1] as FruitData['stock_counts'][number];
+    const g = countAlarm(r.data, count);
+    const gone = missingIn(d, count, c.lang);
+    const money = c.actor.role === 'owner' && g.kes ? L(c, `, about ${kes(g.kes)}`, `, karibu ${kes(g.kes)}`) : '';
+    const more = count.lines.filter((l) => l.counted > l.expected).map((l) => amountOf(d.products.find((p) => p.id === l.product_id) as Product, l.counted - l.expected, c.lang));
+    return say(r.data, [L(c, 'Counted.', 'Zimehesabiwa.'), gone && L(c, `${gone} missing${money}.`, `${cap(gone)} hazipo${money}.`), more.length && L(c, `${listOf(more, 'en')} more than was written. Corrected.`, `${cap(listOf(more, 'sw'))} zaidi ya zilizoandikwa. Imerekebishwa.`), !gone && !more.length && L(c, 'The stock is right.', 'Stoki iko sawa.')].filter(Boolean).join(' '), { sticker: gone || more.length ? undefined : 'well_done' });
   } },
   create_order: { about: 'Create an order for a customer, a day and a time.', who: STALL, schema: { customer: name, items: z.array(ITEM).min(1).max(30), date: day, time: TIME.optional(), delivery: z.boolean().default(false), landmark: z.string().max(200).optional() }, run: (d, a, c) => {
     const cu = customer(d, c, a.customer);
@@ -359,7 +403,7 @@ export function runTool(d: FruitData, tool: string, args: unknown, c: ToolCtx): 
     // One moment for every row of this action, so an undo takes all of it back.
     return t.run(d, parsed.data, { ...c, actor: { ...c.actor, now: c.now.toISOString() } });
   } catch (e) {
-    if (e instanceof Ask) return { ok: false, data: d, text: e.message, ask: true };
+    if (e instanceof Ask) return { ok: false, data: d, text: e.message, ask: true, next: e.next };
     if (e instanceof WriteError) return { ok: false, data: d, text: e.message };
     throw e;
   }

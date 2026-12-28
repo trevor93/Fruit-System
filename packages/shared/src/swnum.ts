@@ -10,15 +10,16 @@ const MULT: Record<string, number> = { mia: 100, elfu: 1000, laki: 100_000, mili
 const SHENG: Record<string, number> = { mbao: 20, finje: 50, soo: 100, rwabe: 200, jiti: 1000, ngiri: 1000, thao: 1000 };
 const EN: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000,
 };
 
 const get = (m: Record<string, number>, k: string | undefined): number | undefined => (k !== undefined && Object.prototype.hasOwnProperty.call(m, k) ? m[k] : undefined);
 export const isNumWord = (w: string) =>
   get(UNITS, w) !== undefined || get(TENS, w) !== undefined || get(MULT, w) !== undefined || get(SHENG, w) !== undefined || get(EN, w) !== undefined || /^\d/.test(w);
 
+/** "10kg" and "500g" are read as "10 kg" and "500 g". */
 export const tokenize = (text: string) =>
-  text.toLowerCase().replace(/[?!;:]/g, ' ').replace(/,(?!\d{3})/g, ' ').replace(/\.(?!\d)/g, ' ').split(/\s+/).filter(Boolean);
+  text.toLowerCase().replace(/(\d)(kilograms?|kilos?|kgs?|gramu|grams?|gms?|g)\b/g, '$1 $2').replace(/[?!;:]/g, ' ').replace(/,(?!\d{3})/g, ' ').replace(/\.(?!\d)/g, ' ').split(/\s+/).filter(Boolean);
 
 /** TENS [na UNITS] | UNITS */
 function small(tokens: string[], i: number): [number, number] {

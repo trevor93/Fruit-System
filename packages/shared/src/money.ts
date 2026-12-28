@@ -11,12 +11,15 @@ export function kes(n: number): string {
 export const num = (n: number): string => Math.round(n).toLocaleString('en-KE');
 /** 1350 → "1.35 kg"; 250 → "250 g". */
 export function weight(g: number): string {
-  return Math.abs(g) >= 1000 ? `${Number((g / 1000).toFixed(2)).toLocaleString('en-KE')} kg` : `${Math.round(g)} g`;
+  return Math.abs(g) >= 1000 ? `${(Math.round(g / 10) / 100).toLocaleString('en-KE')} kg` : `${Math.round(g)} g`;
 }
 /** Stock units for people: pieces as a number, grams as a weight. */
 export const units = (n: number, unit: 'piece' | 'gram'): string => (unit === 'gram' ? weight(n) : num(n));
 /** A price per stock unit × 1000, for people: "KSh 30 each", or "KSh 480 a kilo" (a thousandth per gram is a shilling per kilo). */
 export const unitPrice = (milli: number, unit: 'piece' | 'gram', sw = false): string => (unit === 'gram' ? `${kes(milli)} ${sw ? 'kwa kilo' : 'a kilo'}` : `${kes(milli / 1000)} ${sw ? 'moja' : 'each'}`);
+
+/** The first letter as a capital, where a sentence starts with a name. */
+export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 export const uid = (): string => globalThis.crypto.randomUUID();
 

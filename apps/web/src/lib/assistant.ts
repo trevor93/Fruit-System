@@ -1,6 +1,6 @@
 // The assistant on the phone (sections 9.4 and 9.7). What it understands by itself it does at once, with or without a
 // network, through the same tools as Hermes. Anything else goes to the business's own Hermes when the site is live.
-import { greet, parseIntent, runTool, vocabOf, type Lang, type ToolCall } from '@fruit/shared';
+import { answerTo, greet, parseIntent, runTool, vocabOf, type Lang, type ToolCall } from '@fruit/shared';
 import { useApp } from './store';
 import { chatId, type ChatMsg } from './chat';
 import { LIVE } from './env';
@@ -19,14 +19,22 @@ function run(call: ToolCall, lang: Lang, confirmed: boolean): ChatMsg {
   const r = runTool(s.data, call.tool, call.args, { actor: { ...a, kind: 'assistant' }, lang, now: new Date(), confirmed });
   if (r.ok && r.data !== s.data) s.commit(r.data);
   void voice(r.text, lang);
-  return bot({ text: r.text, card: r.card, sticker: r.sticker, tool: r.ok ? call.tool : undefined, confirm: r.confirm ? call : undefined, go: r.card?.go });
+  return bot({ text: r.text, card: r.card, sticker: r.sticker, tool: r.ok ? call.tool : undefined, confirm: r.confirm ? call : undefined, next: r.next, lang, go: r.card?.go });
 }
+const YES = /^(yes|yeah|yep|ok|okay|sure|do it|yes,? (please|do it|record it)|ndiyo|ndio|naam|eeh|sawa|haya|fanya|ndiyo,? fanya)$/i;
+const NO = /^(no|nope|no,? thanks|cancel|do not|don'?t|stop|hapana|la|acha|usifanye|ghairi)$/i;
 
 export async function send(input: string): Promise<void> {
   const q = input.trim();
   const s = useApp.getState();
   if (!q || !s.actor()) return;
   const me: ChatMsg = { id: chatId(), who: 'me', text: q };
+  // What it asked last can be answered in words: a yes or a no, or the amount alone.
+  const asked = s.chat[s.chat.length - 1];
+  const word = q.replace(/[.!\s]+$/, '');
+  if (asked?.confirm && !asked.settled && (YES.test(word) || NO.test(word))) { s.addChat(me); answer(asked, YES.test(word)); return; }
+  const amount = asked?.next && answerTo(asked.next, q, vocabOf(s.data));
+  if (amount) { s.addChat(me, run(amount, asked.lang ?? s.lang, false)); return; }
   const p = parseIntent(q, { now: new Date(), vocab: vocabOf(s.data), hours: s.data.businesses[0]?.opening_hours });
   // It answers in the language it was spoken to; one or two bare words keep the app's own language.
   const lang = p.lang === 'sw' ? 'sw' : q.split(/\s+/).length > 2 ? 'en' : s.lang;
@@ -49,7 +57,8 @@ export async function send(input: string): Promise<void> {
 /** A yes or a no to what the assistant asked first (money above KSh 5,000, prices, voids: section 9.2). */
 export function answer(m: ChatMsg, yes: boolean) {
   const s = useApp.getState();
+  const lang = m.lang ?? s.lang;
   s.patchChat(m.id, { settled: true });
-  if (yes && m.confirm) s.addChat(run(m.confirm, s.lang, true));
-  else s.addChat(bot({ text: L(s.lang, 'All right, nothing was written.', 'Sawa, sijaandika chochote.') }));
+  if (yes && m.confirm) s.addChat(run(m.confirm, lang, true));
+  else s.addChat(bot({ text: L(lang, 'All right, nothing was written.', 'Sawa, sijaandika chochote.') }));
 }

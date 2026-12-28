@@ -1,5 +1,6 @@
 // Appendix B: the starting catalogue shown at onboarding. The owner edits every value; prices start empty.
-import type { ItemKind, Product, Settings } from './types';
+import { units } from './money';
+import type { ItemKind, Lang, Product, Settings } from './types';
 
 export type CatalogueRow = Pick<Product, 'name_sw' | 'name_en' | 'kind' | 'stock_unit' | 'ripen_days_min' | 'ripen_days_max' | 'life_days' | 'pieces_per_crate_hint' | 'grams_per_piece_hint'> & { key: string; words: string[]; sells: ItemKind[] };
 const row = (key: string, name_sw: string, name_en: string, ripen: [number, number], life: number, sells: ItemKind[], words: string[], x: Partial<CatalogueRow> = {}): CatalogueRow => ({
@@ -29,6 +30,10 @@ export function named(p: Pick<Product, 'key' | 'name_en' | 'stock_unit'>, n: num
   const one = p.name_en.toLowerCase();
   return p.stock_unit === 'gram' ? `of ${one}` : n === 1 ? one : PLURAL[p.key ?? ''] ?? (one.endsWith('s') ? one : `${one}s`);
 }
+/** "3 mangoes", "4.18 kg of grapes"; "embe 3", "zabibu 4.18 kg": stock units of a fruit, as people say them. */
+export const amountOf = (p: Product, n: number, lang: Lang): string => (lang === 'sw' ? `${p.name_sw.toLowerCase()} ${units(n, p.stock_unit)}` : `${units(n, p.stock_unit)} ${named(p, n)}`);
+/** "a, b and c". */
+export const listOf = (xs: string[], lang: Lang): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${lang === 'sw' ? 'na' : 'and'} ${xs[xs.length - 1]}`);
 
 export const DEFAULT_SETTINGS: Settings = {
   cash_tolerance_kes: 100, shrink_tolerance_pct: 2, markdown_step_pct: 20, plan_buffer_pct: 10, target_margin_pct: 30, supplier_limit_kes: 0,

@@ -93,8 +93,8 @@ describe('the utterances run against the book', () => {
     const buy = go('Bought 2 crates of grapes for 4000', c('en'));
     expect(row(buy, 'Grapes')?.value).toMatch(/^KSh [1-9]\d+ a kilo$/);
     expect(row(go('Nimenunua kreti mbili za zabibu kwa elfu nne', c('sw')), 'Zabibu')?.value).toMatch(/^KSh [1-9]\d+ kwa kilo$/);
-    expect(runTool(buy.data, 'count_received', { product: 'grapes', counted: 10_000 }, c('en')).text).toBe('Counted: 10 kg of grapes, KSh 400 a kilo.');
-    expect(runTool(buy.data, 'count_received', { product: 'grapes', counted: 10_000 }, c('sw')).text).toBe('Zimehesabiwa: Zabibu 10 kg, KSh 400 kwa kilo.');
+    expect(runTool(buy.data, 'count_received', { product: 'grapes', grams: 10_000 }, c('en')).text).toBe('Counted: 10 kg of grapes, KSh 400 a kilo.');
+    expect(runTool(buy.data, 'count_received', { product: 'grapes', grams: 10_000 }, c('sw')).text).toBe('Zimehesabiwa: Zabibu 10 kg, KSh 400 kwa kilo.');
     // Fruit by the piece reads as before.
     const m = go('Bought 2 crates of mangoes for 4000', c('en'));
     expect(row(m, 'Mango')?.value).toMatch(/^KSh \d+ each$/);

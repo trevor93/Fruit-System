@@ -251,7 +251,7 @@ export const en = {
   count_hint: 'Write what you see. Leave what you did not count.',
   save_count: (n: number) => `Save ${n} counted`,
   count_good: 'The count matches',
-  count_extra: 'You have more than was written. Corrected.',
+  count_extra: (x: string) => `${x} more than was written. Corrected.`,
   count_missing: (x: string | number, k: string) => `${x} missing${k ? `, ${k}` : ''}`,
   count_batch_title: (x: string) => `Count this crate of ${x}`,
   count_batch_hint: 'Write how many really came. The cost of each one follows.',

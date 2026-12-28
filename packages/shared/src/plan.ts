@@ -1,6 +1,6 @@
 // The buying plan for tomorrow (section 7.7): what really sells, minus what is still good, in whole packs.
 import { addDays, businessDay, weekday } from './money';
-import { onHand } from './stock';
+import { onHand, received } from './stock';
 import { biz, type FruitData, type Pack } from './types';
 
 const OUT = new Set(['sale', 'markdown_sale', 'to_cut']);
@@ -85,7 +85,8 @@ export function buyingPlan(d: FruitData, day: string): BuyPlan {
     if (need <= 0) continue;
     const last = batches.filter((b) => b.unit_cost_kes_milli).sort((a, b) => b.received_at.localeCompare(a.received_at))[0];
     const line = last?.purchase_line_id ? d.purchase_lines.find((l) => l.id === last.purchase_line_id) : undefined;
-    const size = line && line.packs > 0 ? Math.max(1, Math.round((last as { qty_in: number }).qty_in / line.packs)) : p.pieces_per_crate_hint ?? need;
+    // Bought loose: the pack is one piece, or one kilo.
+    const size = line?.pack === 'piece' ? (p.stock_unit === 'gram' ? 1000 : 1) : line && last && line.packs > 0 ? Math.max(1, Math.round(received(d, last) / line.packs)) : p.pieces_per_crate_hint ?? need;
     const packs = Math.ceil(need / size);
     lines.push({
       product_id: p.id, demand: Math.round(demand), reserved: res, usable, packs, pack: line?.pack ?? 'crate', units: packs * size,

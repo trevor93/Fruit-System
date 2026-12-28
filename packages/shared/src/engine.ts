@@ -7,7 +7,7 @@ import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './m
 import { named } from './catalogue';
 import { nextDue } from './compliance';
 import { liveSales, orderMap } from './sales';
-import { dates, fifo, landedCosts, onHand, openBatches, priceFrom, productOnHand, unitMilli, type Draw, type Ripeness } from './stock';
+import { dates, fifo, landedCosts, onHand, openBatches, priceFrom, productOnHand, received, unitMilli, type Draw, type Ripeness } from './stock';
 import { dayMoney, expectedNow } from './cash';
 import {
   biz, type Batch, type Business, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Order,
@@ -161,11 +161,12 @@ export function recordPurchase(d0: FruitData, a: Actor, i: PurchaseInput): { dat
   const landed = landedCosts(i.lines.map((l) => ({ cost_kes: l.cost_kes ?? 0 })), p.transport_kes + p.fees_kes);
   i.lines.forEach((l, k) => {
     const pr = find(d0, 'products', l.product_id, 'The fruit');
+    if (l.pack === 'piece' && pr.stock_unit === 'gram' && !l.qty) fail('need_count', `How many kilos of ${pr.name_en.toLowerCase()}?`);
     const packs = l.pack === 'piece' ? whole(l.qty ?? l.packs, 'The number') : whole(l.packs, 'The number of packs');
     const hint = l.pack === 'piece' ? 1 : lastPackSize(d0, pr.id, l.pack) ?? pr.pieces_per_crate_hint;
     const estimated = !l.qty && l.pack !== 'piece';
     const qty = l.qty ? whole(l.qty, 'The count') : l.pack === 'piece' ? packs : packs * (hint ?? fail('need_count', `How many ${pr.name_en.toLowerCase()} are in one ${l.pack}?`));
-    const line = { ...base(a), purchase_id: p.id, product_id: pr.id, packs: l.pack === 'piece' ? 1 : packs, pack: l.pack, qty_received: qty, grade: l.grade ?? null, cost_kes: owner ? Math.round(l.cost_kes ?? 0) : 0, estimated };
+    const line = { ...base(a), purchase_id: p.id, product_id: pr.id, packs: l.pack === 'piece' && pr.stock_unit === 'gram' ? Math.max(1, Math.round(qty / 1000)) : packs, pack: l.pack, qty_received: qty, grade: l.grade ?? null, cost_kes: owner ? Math.round(l.cost_kes ?? 0) : 0, estimated };
     const batch: Batch = {
       ...base(a), product_id: pr.id, purchase_line_id: line.id, received_at: now(a), qty_in: qty, unit_cost_kes_milli: priced ? unitMilli(landed[k] as number, qty) : null,
       ...dates(pr, day, l.ripeness, l.grade ?? null), grade: l.grade ?? null, estimated, markdown_unit_kes_milli: null, status: 'fresh',
@@ -181,13 +182,14 @@ function supplierCharge(d: FruitData, a: Actor, supplier: ID, purchase_id: ID, t
   if (paid > 0) rows.push(supplierRow(a, supplier, 'payment', paid, { purchase_id, method: 'cash', from_box }));
   return add(d, 'supplier_ledger', ...rows);
 }
-/** Units per pack the last time this fruit came in this pack. */
+/** Units per pack the last time this fruit was counted in this pack, at the market or later. */
 export function lastPackSize(d: FruitData, productId: ID, pack: Pack): number | null {
-  const l = d.purchase_lines.filter((x) => x.product_id === productId && x.pack === pack && !x.estimated && x.packs > 0).sort((x, y) => y.created_at.localeCompare(x.created_at))[0];
-  return l ? Math.max(1, Math.round(l.qty_received / l.packs)) : null;
+  for (const l of d.purchase_lines.filter((x) => x.product_id === productId && x.pack === pack && x.packs > 0).sort((x, y) => y.created_at.localeCompare(x.created_at))) {
+    const b = d.batches.find((x) => x.purchase_line_id === l.id);
+    if (b && !b.estimated) return Math.max(1, Math.round(received(d, b) / l.packs));
+  }
+  return null;
 }
-/** The units a batch really brought: the first estimate plus the counted correction. */
-export const received = (d: FruitData, b: Batch): number => b.qty_in + sum(d.stock_moves.filter((m) => m.batch_id === b.id && m.reason === 'counted'), (m) => m.qty);
 /** Re-share the cost of a purchase over what was really received. */
 function recost(d0: FruitData, purchase_id: ID): FruitData {
   const p = d0.purchases.find((x) => x.id === purchase_id);
@@ -315,7 +317,7 @@ export function recordCount(d0: FruitData, a: Actor, lines: CountLine[], note = 
 // ── Closing the day ────────────────────────────────────────────────────────────────────────────────────────────────
 /** A person may close more than once a day: each close checks what came in since the one before it. */
 export interface CloseInput { opening_float: number; counted_cash: number; counts: CountLine[]; cups?: Array<{ product_id: ID; qty: number; as: 'spoil' | 'own_use' }>; note?: string }
-export function closeDay(d0: FruitData, a: Actor, i: CloseInput): { data: FruitData; session_id: ID; variance: number; missing_units: number; missing_kes: number | null } {
+export function closeDay(d0: FruitData, a: Actor, i: CloseInput): { data: FruitData; session_id: ID; variance: number; count_id: ID | null; missing_units: number; missing_kes: number | null } {
   need(a, 'close_own');
   const day = businessDay(now(a), biz(d0).business_day_start);
   let d = d0;
@@ -329,7 +331,7 @@ export function closeDay(d0: FruitData, a: Actor, i: CloseInput): { data: FruitD
     ...base(a), staff_id: a.id, day, opened_at: now(a), opening_float_kes: Math.round(i.opening_float), expected_cash_kes: expected, counted_cash_kes: Math.round(i.counted_cash),
     mpesa_kes: m.mpesa + m.mpesaPayments - sum(earlier, (s) => s.mpesa_kes), credit_kes: m.credit - sum(earlier, (s) => s.credit_kes), variance_kes: Math.round(i.counted_cash) - expected, status: 'closed' as const, closed_at: now(a), note: i.note ?? null,
   };
-  return { data: add(d, 'cash_sessions', s), session_id: s.id, variance: s.variance_kes, missing_units: count?.missing_units ?? 0, missing_kes: count ? count.missing_kes : 0 };
+  return { data: add(d, 'cash_sessions', s), session_id: s.id, variance: s.variance_kes, count_id: count?.count_id ?? null, missing_units: count?.missing_units ?? 0, missing_kes: count ? count.missing_kes : 0 };
 }
 
 // ── Customers, debts, expenses ─────────────────────────────────────────────────────────────────────────────────────

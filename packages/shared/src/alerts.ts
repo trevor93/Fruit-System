@@ -1,6 +1,6 @@
 // What needs attention now, worst first: the strip on Today, the scheduled checks and the briefs all read this.
-import { at, businessDay, daysBetween, kes, num, sum, units } from './money';
-import { named } from './catalogue';
+import { at, businessDay, cap, daysBetween, kes, num, sum, units } from './money';
+import { amountOf, listOf, named } from './catalogue';
 import { dueList } from './compliance';
 import { expectedNow, gapAlert } from './cash';
 import { isOpen, pendingMpesa } from './engine';
@@ -31,6 +31,8 @@ export function countAlarm(d: FruitData, c: StockCount): { alarm: boolean; kes: 
   const value = known ? Math.round(sum(mine, (m) => (-m.qty * (batches.get(m.batch_id ?? '')?.unit_cost_kes_milli ?? 0)) / 1000)) : c.missing_kes;
   return { alarm: c.missing_units >= 3 && (value ?? 0) > (r.revenue * biz(d).settings.shrink_tolerance_pct) / 100, kes: value, units: c.missing_units };
 }
+/** What a count found missing, fruit by fruit: "3 mangoes and 4.18 kg of grapes"; '' when nothing is. */
+export const missingIn = (d: FruitData, c: Pick<StockCount, 'lines'>, lang: Lang): string => listOf(c.lines.flatMap((l) => { const p = d.products.find((x) => x.id === l.product_id); return p && l.expected > l.counted ? [amountOf(p, l.expected - l.counted, lang)] : []; }), lang);
 
 export const COMPLIANCE_NAMES: Record<ComplianceKind, [string, string]> = {
   scale_stamp: ['Scale stamp', 'Muhuri wa mizani'], food_certificate: ['Food certificate', 'Cheti cha afya'], business_permit: ['Business permit', 'Leseni ya biashara'], market_licence: ['Market licence', 'Leseni ya soko'],
@@ -50,8 +52,8 @@ export function alerts(d: FruitData, now: Date, lang: Lang, owner = true): Alert
     const count = d.stock_counts.filter((c) => daysBetween(businessDay(c.counted_at, b.business_day_start), today) <= 1).sort((x, y) => y.counted_at.localeCompare(x.counted_at))[0];
     if (count) {
       const g = countAlarm(d, count);
-      const top = count.lines.map((l) => ({ ...l, gap: l.expected - l.counted })).sort((x, y) => y.gap - x.gap)[0];
-      if (g.alarm && top) out.push({ key: `count:${count.id}`, severity: 'alarm', title: L(`${unit(top.product_id, top.gap)} ${many(top.product_id, top.gap)} missing`, `${name(top.product_id)} ${unit(top.product_id, top.gap)} hazipo`), body: L(`At the last count, about ${kes(g.kes ?? 0)}.`, `Kwenye hesabu ya mwisho, karibu ${kes(g.kes ?? 0)}.`), go: 'funga', ref: count.id });
+      const gone = missingIn(d, count, lang);
+      if (g.alarm && gone) out.push({ key: `count:${count.id}`, severity: 'alarm', title: L(`${gone} missing`, `${cap(gone)} hazipo`), body: L(`At the last count, about ${kes(g.kes ?? 0)}.`, `Kwenye hesabu ya mwisho, karibu ${kes(g.kes ?? 0)}.`), go: 'funga', ref: count.id });
     }
     const closes = d.cash_sessions.filter((c) => c.status === 'closed').sort((x, y) => x.created_at.localeCompare(y.created_at));
     const lastClose = closes[closes.length - 1];

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardCheck, CupSoda, Store, Trash2 } from 'lucide-react';
 import {
-  countReceived, daysLeft, freshness, hhmm, kes, lastPackSize, learnedLife, markdownAdvice, onHand, openBatches, productOnHand, received, recordCount, saveProduct, sum, units, velocity, type Batch, type Product,
+  amountOf, countReceived, daysLeft, freshness, hhmm, kes, lastPackSize, learnedLife, listOf, markdownAdvice, missingIn, onHand, openBatches, productOnHand, received, recordCount, saveProduct, sum, units, velocity, type Batch, type Product,
 } from '@fruit/shared';
 import { useApp, useCan, useDay } from '@/lib/store';
 import { pick, useBiz, useT } from '@/i18n';
@@ -129,14 +129,22 @@ export function CountSheet({ open, onClose }: { open: boolean; onClose: () => vo
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const toast = useApp((s) => s.toast);
+  const can = useCan();
   const [v, setV] = useState<Record<string, string>>({});
   if (!open) return null;
   const rows = countable(data);
   const lines = rows.filter((r) => (v[r.p.id] ?? '') !== '').map((r) => ({ product_id: r.p.id, counted: toUnits(v[r.p.id] as string, r.p) }));
   const save = () => {
     let msg = '';
-    let bad = false;
-    if (act((d, a) => { const r = recordCount(d, a, lines); bad = r.missing_units > 0; msg = r.extra.length ? t.count_extra : r.missing_units > 0 ? t.count_missing(r.missing_units, r.missing_kes === null ? '' : kes(r.missing_kes)) : t.count_good; return r.data; })) { toast(msg, bad ? 'warn' : 'ok'); setV({}); onClose(); }
+    let gone = '';
+    if (act((d, a) => {
+      const r = recordCount(d, a, lines);
+      const c = r.data.stock_counts[r.data.stock_counts.length - 1]!;
+      const more = listOf(c.lines.filter((l) => l.counted > l.expected).map((l) => amountOf(d.products.find((p) => p.id === l.product_id)!, l.counted - l.expected, lang)), lang);
+      gone = missingIn(d, c, lang);
+      msg = [gone && `${t.count_missing(gone, can('see_costs') && r.missing_kes ? kes(r.missing_kes) : '')}.`, more && t.count_extra(more)].filter(Boolean).join(' ') || t.count_good;
+      return r.data;
+    })) { toast(msg, gone ? 'warn' : 'ok'); setV({}); onClose(); }
   };
   return (
     <Sheet open onClose={onClose} title={t.count_title} footer={<Btn big className="w-full" disabled={!lines.length} onClick={save}>{t.save_count(lines.length)}</Btn>}>

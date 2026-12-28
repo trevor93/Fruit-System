@@ -14,6 +14,8 @@ function moved(moves: StockMove[]): Map<string, number> {
   return m;
 }
 export const onHand = (d: FruitData, b: Batch): number => b.qty_in + (moved(d.stock_moves).get(b.id) ?? 0);
+/** The units a batch really brought: the first estimate plus the counted correction. */
+export const received = (d: FruitData, b: Batch): number => b.qty_in + sum(d.stock_moves.filter((m) => m.batch_id === b.id && m.reason === 'counted'), (m) => m.qty);
 
 /** Batches with stock, the one to sell first at the top (earliest sell-by, then oldest). */
 export function openBatches(d: FruitData, productId?: string, grade?: string | null): Batch[] {

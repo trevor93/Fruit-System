@@ -2,11 +2,13 @@
 // assistant makes. It only reads words; tools.ts finds the fruit, the customer and the price in the book.
 import { CATALOGUE } from './catalogue';
 import { addDays, businessDay } from './money';
-import { findNumbers, tokenize, type NumHit } from './swnum';
+import { findNumbers, isNumWord, tokenize, type NumHit } from './swnum';
 import { dayOffset, parseTimeOfDay } from './swtime';
 import type { ExpenseCategory, ItemKind, Lang, Pack, PayMethod } from './types';
 
 export interface ToolCall { tool: string; args: Record<string, unknown> }
+/** A call that waits for an amount. `near`: what the amount should be close to (kilos, or pieces), when the book has a guess. */
+export interface Waiting extends ToolCall { near?: number }
 export interface Parsed { call: ToolCall; lang: Lang }
 export interface SpokenItem { product: string; unit?: ItemKind; pack?: Pack; qty?: number; grams?: number; money?: number; each_kes?: number }
 export interface Vocab { name: string; words: string[] }
@@ -16,11 +18,14 @@ const SW_HINT = /\b(ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|wek
 export const detectLang = (t: string): Lang => (SW_HINT.test(t) ? 'sw' : 'en');
 
 const UNIT: Array<[RegExp, ItemKind]> = [
-  [/^(fungu|mafungu|heaps?|piles?)$/, 'heap'], [/^(kilo|kilos|kg|kgs|kilogram|kilograms)$/, 'weight'], [/^(kikombe|vikombe|cups?)$/, 'cup'],
+  [/^(fungu|mafungu|heaps?|piles?)$/, 'heap'], [/^(kilos?|kgs?|kilograms?|gramu|grams?|gms?|g)$/, 'weight'], [/^(kikombe|vikombe|cups?)$/, 'cup'],
   [/^(jagi|majagi|jugs?|glasi|glass|glasses|juisi|juice|juices)$/, 'juice'], [/^(sahani|platters?|plates?)$/, 'platter'], [/^(kipande|vipande|pieces?|pcs)$/, 'piece'],
 ];
 const PACK: Array<[RegExp, Pack]> = [[/^(kreti|makreti|crates?)$/, 'crate'], [/^(gunia|magunia|sacks?|bags?)$/, 'sack'], [/^(boksi|maboksi|box|boxes|cartons?|katoni)$/, 'box'], [/^(mkungu|mikungu|bunch|bunches)$/, 'bunch']];
 const pick = <T>(table: Array<[RegExp, T]>, w: string): T | undefined => table.find(([re]) => re.test(w))?.[1];
+const GRAMS = /^(gramu|grams?|gms?|g)$/;
+const HALF = /^(nusu|unusu|half)$/;
+const PART = /^(nusu|unusu|half|robo|quarter)$/;
 const OF = new Set(['ya', 'za', 'la', 'wa', 'vya', 'cha', 'of', 'a', 'the']);
 
 export function payMethod(t: string): PayMethod {
@@ -36,6 +41,54 @@ function productAt(tokens: string[], i: number, vocab: Vocab[]): { name: string;
   return best;
 }
 
+/** The number that belongs to the word at `at`: "10 kilos", "kilo kumi", "two and a half kilos". */
+const beside = (toks: string[], nums: NumHit[], at: number): NumHit | undefined =>
+  nums.find((n) => n.end === at || n.start === at + 1 || (n.end < at && toks.slice(n.end, at).every((w) => PART.test(w) || w === 'a' || w === 'and' || w === 'na')));
+/** The weight said in these words: "nusu kilo", "kilo moja na nusu", "10 kg", "500 g". */
+function gramsOf(toks: string[], nums: NumHit[], at: number): number | undefined {
+  const n = at >= 0 ? beside(toks, nums, at) : undefined;
+  if (at >= 0 && GRAMS.test(toks[at] as string)) return n && Math.round(n.value);
+  const part = toks.some((w) => HALF.test(w)) ? 0.5 : toks.some((w) => PART.test(w)) ? 0.25 : 0;
+  return at < 0 && !part ? undefined : Math.round(((n?.value ?? (part ? 0 : 1)) + part) * 1000);
+}
+/** The weight in a whole sentence, whatever it is of. */
+function weightIn(t: string): number | undefined {
+  const toks = tokenize(t);
+  const at = toks.findIndex((w) => pick(UNIT, w) === 'weight');
+  return at < 0 ? undefined : gramsOf(toks, findNumbers(toks.join(' ')), at);
+}
+const FILLER = /^(ya|za|la|wa|na|of|a|the|it|they|there|i|we|is|are|was|were|ni|ina|zina|una|yana|kuna|ilikuwa|zilikuwa|yalikuwa|kama|karibu|about|counted|weighed|weighs?|had|has|have|nimehesabu|tumehesabu|nimepima|tumepima|zote|in|all|only|tu)$/;
+/** An amount and nothing else, the answer to "how many?": "150", "kilo kumi", "2 crates", "it weighed 10 kilos". A fruit may be named. */
+export function parseAmount(text: string, vocab: Vocab[] = BASE_VOCAB): { qty?: number; grams?: number; pack?: Pack; product?: string } | null {
+  const toks = tokenize(text);
+  const nums = findNumbers(toks.join(' '));
+  const named = toks.map((_, i) => productAt(toks, i, vocab)).find((x) => x);
+  const start = named ? toks.findIndex((_, i) => productAt(toks, i, vocab)) : -1;
+  if (!toks.every((w, i) => FILLER.test(w) || PART.test(w) || pick(UNIT, w) === 'weight' || pick(UNIT, w) === 'piece' || pick(PACK, w) || nums.some((n) => i >= n.start && i < n.end) || (named && i >= start && i < named.end))) return null;
+  const pack = toks.map((w) => pick(PACK, w)).find((x) => x);
+  const grams = weightIn(text);
+  const n = nums.find((x) => !(grams && x === beside(toks, nums, toks.findIndex((w) => pick(UNIT, w) === 'weight'))));
+  if (grams === undefined && !n && !pack) return null;
+  return { ...(pack || (n && grams === undefined) ? { qty: n?.value ?? 1 } : {}), ...(grams === undefined ? {} : { grams }), ...(pack ? { pack } : {}), ...(named ? { product: named.name } : {}) };
+}
+
+/** The waiting call with the amount in it, when `text` is an answer to its "how many?"; null when it is something new. */
+export function answerTo(next: Waiting, text: string, vocab: Vocab[] = BASE_VOCAB): ToolCall | null {
+  const a = parseAmount(text, vocab);
+  if (!a) return null;
+  const buying = next.tool === 'record_purchase';
+  const line = (next.args.lines as Array<Record<string, unknown>> | undefined)?.[0];
+  if (a.pack && !buying) return null;
+  if (a.product && a.product !== (line ?? next.args).product) return null;
+  // "Five mangoes" after a guess of 160 is a sale, not the count of the crates.
+  const n = a.grams === undefined ? a.qty ?? 0 : a.grams / 1000;
+  if (a.product && next.near && (n < next.near / 3 || n > next.near * 3)) return null;
+  const said = (key: string) => (a.grams === undefined ? { [key]: a.qty } : { grams: a.grams });
+  if (buying) return { tool: next.tool, args: { ...next.args, lines: [{ ...line, packs: a.qty, pack: a.pack ?? 'piece', ...(a.grams === undefined ? {} : { grams: a.grams }) }] } };
+  if (line) return { tool: next.tool, args: { ...next.args, lines: [{ ...line, ...said('counted') }] } };
+  return { tool: next.tool, args: { ...next.args, ...said(next.tool === 'count_received' ? 'counted' : 'qty') } };
+}
+
 /** "fungu tatu za embe" → 3 heaps of mango; "nusu kilo ya zabibu" → 500 g; "zabibu ya mia moja" → KSh 100 of grapes. */
 export function parseItems(text: string, vocab: Vocab[] = BASE_VOCAB): SpokenItem[] {
   const out: SpokenItem[] = [];
@@ -43,8 +96,16 @@ export function parseItems(text: string, vocab: Vocab[] = BASE_VOCAB): SpokenIte
   const all = tokenize(marked);
   const spans = findNumbers(marked);
   const inNumber = (i: number) => spans.some((n) => i > n.start && i < n.end);
-  // Cut at commas and at every "na / and" that is not inside a number or before "nusu".
-  const cuts = [-1, ...all.map((w, i) => (w === '|' || ((w === 'na' || w === 'and' || w === 'plus') && !inNumber(i) && !/^(nusu|robo|half)$/.test(all[i + 1] ?? '')) ? i : -2)).filter((i) => i >= 0), all.length];
+  // Cut at commas and at every "na / and" that is not inside a number, nor in "kilo mbili na nusu" and "two and a half kilos".
+  const cuts = [-1];
+  all.forEach((w, i) => {
+    if (w !== '|' && !['na', 'and', 'plus'].includes(w)) return;
+    const from = all.slice((cuts[cuts.length - 1] as number) + 1, i);
+    const part = PART.test(all[i + 1] ?? '') || (all[i + 1] === 'a' && PART.test(all[i + 2] ?? ''));
+    const whole = part && isNumWord(from[from.length - 1] ?? '') && (from.some((x) => pick(UNIT, x) === 'weight') || !from.some((_, k) => productAt(from, k, vocab)));
+    if (w === '|' || (!inNumber(i) && !whole)) cuts.push(i);
+  });
+  cuts.push(all.length);
   for (let c = 0; c < cuts.length - 1; c++) {
     const toks = all.slice((cuts[c] as number) + 1, cuts[c + 1]);
     const nums = findNumbers(toks.join(' '));
@@ -52,32 +113,33 @@ export function parseItems(text: string, vocab: Vocab[] = BASE_VOCAB): SpokenIte
     let unit: ItemKind | undefined;
     let pack: Pack | undefined;
     let unitAt = -1;
+    let packAt = -1;
     toks.forEach((w, i) => {
       if (!prod) { const p = productAt(toks, i, vocab); if (p) prod = { name: p.name, start: i, end: p.end }; }
       const u = pick(UNIT, w);
       // "Passion juice cup" and "vikombe vya juisi": the first unit word is the one that is counted.
       if (u && !unit) { unit = u; unitAt = i; }
       const k = pick(PACK, w);
-      if (k && !pack) { pack = k; unitAt = i; }
+      if (k && !pack) { pack = k; packAt = i; }
     });
     const p = prod as { name: string; start: number; end: number } | null;
     const made = unit === 'cup' || unit === 'juice' || unit === 'platter';
     if (!p && !made) continue;
     const used = new Set<NumHit>();
     const kwa = toks.findIndex((w) => w === 'kwa' || w === 'for' || w === '@');
-    const count = nums.find((n) => (kwa < 0 || n.start < kwa) && (unitAt >= 0 ? n.start === unitAt + 1 || n.end === unitAt || (made && n.end <= unitAt) : p && (n.start === p.end || n.end === p.start || (n.end === p.start - 1 && OF.has(toks[p.start - 1] ?? '')))));
+    // "2 crates of grapes, 10 kilos": the number at the crate counts crates, the one at the kilo is the weight.
+    const at = pack && unit === 'weight' ? packAt : Math.max(unitAt, packAt);
+    const count = nums.find((n) => (kwa < 0 || n.start < kwa) && (at >= 0 ? n.start === at + 1 || n.end === at || (made && n.end <= at) : p && (n.start === p.end || n.end === p.start || (n.end === p.start - 1 && OF.has(toks[p.start - 1] ?? '')))));
     if (count) used.add(count);
     const item: SpokenItem = { product: p?.name ?? '' };
     if (made && !p) item.product = nameOfMade(toks, unitAt);
     if (unit) item.unit = unit;
     if (pack) item.pack = pack;
-    // "half a kilo", "kilo moja na nusu", "robo kilo"
-    const half = toks.some((w) => w === 'nusu' || w === 'half');
-    const quarter = toks.some((w) => w === 'robo' || w === 'quarter');
-    if (unit === 'weight' || half || quarter) {
+    const grams = unit === 'weight' || !pack ? gramsOf(toks, nums, unit === 'weight' ? unitAt : -1) : undefined;
+    if (grams !== undefined) {
       item.unit = 'weight';
-      const kilos = (count?.value ?? (half || quarter ? 0 : 1)) + (half ? 0.5 : quarter ? 0.25 : 0);
-      item.grams = Math.round(kilos * 1000);
+      item.grams = grams;
+      if (pack) item.qty = count?.value ?? 1;
     } else {
       const money = p && nums.find((n) => !used.has(n) && n.start === p.end + 1 && ['ya', 'za', 'la', 'worth', 'for'].includes(toks[p.end] ?? ''));
       if (money && !count && !unit && !pack) item.money = money.value;
@@ -85,7 +147,9 @@ export function parseItems(text: string, vocab: Vocab[] = BASE_VOCAB): SpokenIte
         // "fungu mbili za hamsini za embe": the heaps that cost 50.
         const each = unit === 'heap' && nums.find((n) => !used.has(n) && OF.has(toks[n.start - 1] ?? '') && n.value >= 10);
         if (each) item.each_kes = each.value;
-        item.qty = count?.value ?? 1;
+        // No number and nothing to count by: "mangoes" alone does not say how many.
+        const qty = count?.value ?? (unit || pack ? 1 : undefined);
+        if (qty !== undefined) item.qty = pack && toks.some((w) => PART.test(w)) ? (count ? qty : 0) + (toks.some((w) => HALF.test(w)) ? 0.5 : 0.25) : qty;
       }
     }
     out.push(item);
@@ -142,6 +206,7 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   const last = nums[nums.length - 1];
   const call = (tool: string, args: Record<string, unknown> = {}): Parsed => ({ call: { tool, args }, lang });
   const items = () => parseItems(t, vocab);
+  const said = (grams: number | undefined, n: number | undefined) => (grams !== undefined ? { grams } : { counted: n });
   const question = /\?|\b(ngapi|nini|nani|gani|lini|how much|how many|which|what|who|when)\b/.test(t);
 
   if (/^(habari|mambo|sasa|niaje|hujambo|hello|hi|hey|good (morning|evening|afternoon))\b/.test(t) && t.split(' ').length <= 4) return call('greeting');
@@ -173,8 +238,8 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   if (/(punguza bei|mark ?down|(reduce|lower|cut) the price)/.test(t)) {
     const pr = productIn(t, vocab);
     const [a, b] = nums.length >= 2 ? [nums[nums.length - 2] as NumHit, last as NumHit] : [null, last];
-    const part = /\b(nusu|half)( a)? kilo/.test(t) ? 0.5 : /\b(robo|quarter)( of)?( a)? kilo/.test(t) ? 0.25 : 1;
-    return call('mark_down', { product: pr ?? '', qty: a?.value ?? part, price_kes: b?.value ?? 0, ...(/\bjana\b|yesterday/.test(t) ? { from_day: addDays(businessDay(now), -1) } : {}) });
+    const grams = weightIn(t.replace(/(half |quarter |quarter of |nusu |robo )?\b(?:a|per|each|every|kwa|kila) (?:kilo|kg)\b/, (_, part?: string) => `${part ?? '1 '}kilo`));
+    return call('mark_down', { product: pr ?? '', ...(grams ? { grams } : { qty: a?.value ?? 1 }), price_kes: b?.value ?? 0, ...(/\bjana\b|yesterday/.test(t) ? { from_day: addDays(businessDay(now), -1) } : {}) });
   }
   if (/(weka|badilisha|set|change)\s+(the\s+)?(bei|price)/.test(t) && last) {
     const i = parseItems(t.slice(0, t.length).split(/\s+/).join(' '), vocab)[0];
@@ -188,17 +253,18 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   }
 
   // Counting a crate: "kreti ina embe sabini na tano", "the crate has 75 mangoes".
-  if (/\b(kreti|gunia|boksi|mkungu|crate|sack|box|bunch)\b.*\b(ina|zina|una|lina|has|had|have|holds)\b/.test(t) && last) return call('count_received', { product: productIn(t, vocab) ?? '', counted: last.value });
+  if (/\b(kreti|gunia|boksi|mkungu|crate|sack|box|bunch)\b.*\b(ina|zina|una|lina|has|had|have|holds)\b|\b(ina|zina|yana)\s+(kilo|gramu)\b/.test(t) && last) return call('count_received', { product: productIn(t, vocab) ?? '', ...said(weightIn(t), last.value) });
+  if (/(\bweigh(ed|s)?\b|nimepima|tumepima)/.test(t) && !/(\bsold\b|meuza)/.test(t) && weightIn(t)) return call('count_received', { product: productIn(t, vocab) ?? '', grams: weightIn(t) });
 
   if (/(oza\b|meoza|haribika|mbovu|pasuka|anguka|meliwa|rotten|rotted|spoil(ed|t)|went bad|gone bad|burst|bruised)/.test(t)) {
     const i = items()[0];
-    return call('record_spoilage', { product: i?.product ?? '', qty: i?.grams ?? i?.qty ?? 1, reason: REASONS.find(([re]) => re.test(t))?.[1] ?? 'imeoza' });
+    return call('record_spoilage', { product: i?.product ?? '', ...(i?.grams ? { grams: i.grams } : i?.qty !== undefined ? { qty: i.qty } : {}), reason: REASONS.find(([re]) => re.test(t))?.[1] ?? 'imeoza' });
   }
   if (/(tengeneza|andaa|\bmade\b|\bmake\b|prepared)/.test(t)) {
     const i = items()[0];
     if (i && ['cup', 'juice', 'platter'].includes(i.unit ?? '')) return call('make_cups', { item: i.product, count: i.qty ?? last?.value ?? 1 });
   }
-  if (/(nimehesabu|tumehesabu|\bcounted\b)/.test(t)) return call('record_stock_count', { lines: items().map((i) => ({ product: i.product, counted: i.grams ?? i.qty ?? 0 })) });
+  if (/(nimehesabu|tumehesabu|\bcounted\b)/.test(t)) return call('record_stock_count', { lines: items().map((i) => ({ product: i.product, ...said(i.grams, i.qty) })) });
 
   if (/(nimenunua|tumenunua|\bbought\b|\bpurchased\b)/.test(t) && items().some((i) => i.product)) {
     const parts = t.split(/,(?!\d{3})/);
@@ -206,7 +272,7 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
     const items0 = (x: string) => parseItems(x, vocab).some((i) => i.product);
     const lines = parts.flatMap((x) => parseItems(x, vocab).filter((i) => i.product).map((i) => {
       const kwa = x.match(/\b(?:kwa|for|at)\s+(?!.*\b(?:kwa|for|at)\s)(.*)$/);
-      return { product: i.product, packs: i.qty ?? 1, pack: i.pack ?? 'piece', cost_kes: kwa ? findNumbers(kwa[1] ?? '')[0]?.value : undefined, ...(i.grams ? { qty: i.grams } : {}) };
+      return { product: i.product, ...(i.qty !== undefined || i.grams ? { packs: i.qty, pack: i.pack ?? 'piece' } : {}), cost_kes: kwa ? findNumbers(kwa[1] ?? '')[0]?.value : undefined, ...(i.grams ? { grams: i.grams } : {}) };
     }));
     return call('record_purchase', { supplier: nameAfter(text, /(kutoka kwa|kutoka|\bfrom)\s+/i, vocab) ?? undefined, lines, transport_kes: side(/usafiri|transport|boda|nauli/), fees_kes: side(/ushuru|fee/), method: payMethod(t) });
   }

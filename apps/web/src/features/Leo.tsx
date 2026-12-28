@@ -2,7 +2,7 @@
 // tomorrow's buying plan.
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, Circle, CircleCheck, Info, Lock as LockIcon, ShoppingBasket, Store, Trash2 } from 'lucide-react';
-import { addDays, alerts, businessDay, buyingPlan, dayMoney, hourOf, isOpen, kes, liveSales, num, packs, sellToday, soldBy, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
+import { addDays, alerts, bought, businessDay, buyingPlan, dayMoney, hourOf, isOpen, kes, liveSales, num, sellToday, soldBy, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser, type Screen } from '@/lib/store';
 import { pick, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
@@ -142,7 +142,7 @@ export function Leo() {
       {plan && !!plan.lines.length && (
         <>
           <H2 right={<button onClick={() => go('nunua')} className="min-h-[44px] text-s14 font-bold text-accent">{t.nunua}</button>}>{planDay === day ? t.plan_today : t.plan_tomorrow}</H2>
-          <List>{plan.lines.slice(0, 6).map((l) => { const p = data.products.find((x) => x.id === l.product_id)!; return <Row key={l.product_id} icon={<FruitArt k={artKey(p)} photo={p.photo} size={34} />} title={pick(lang, p)} sub={packs(l.packs, l.pack, lang)} value={can('see_costs') && l.cost_kes ? kes(l.cost_kes) : undefined} />; })}</List>
+          <List>{plan.lines.slice(0, 6).map((l) => { const p = data.products.find((x) => x.id === l.product_id)!; return <Row key={l.product_id} icon={<FruitArt k={artKey(p)} photo={p.photo} size={34} />} title={pick(lang, p)} sub={bought(data, l, lang)} value={can('see_costs') && l.cost_kes ? kes(l.cost_kes) : undefined} />; })}</List>
           {can('see_costs') && <p className="mt-2 text-right text-s14 text-dim">{t.about(kes(sum(plan.lines, (l) => l.cost_kes ?? 0)))}</p>}
         </>
       )}
