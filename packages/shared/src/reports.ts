@@ -3,7 +3,7 @@ import { addDays, at, businessDay, daysBetween, hourOf, sum } from './money';
 import { velocity } from './plan';
 import { liveSales, orderMap, split } from './sales';
 import { batchMap, moveCost, received } from './stock';
-import { windowTime } from './swtime';
+import { windowEnd } from './swtime';
 import { biz, type ExpenseCategory, type FruitData, type ID, type ItemKind } from './types';
 
 /** Rounded, and never "-0". */
@@ -120,14 +120,6 @@ export function report(d: FruitData, from: string, to: string): Report {
     variance: [...new Set(closes.map((c) => c.staff_id))].map((id) => { const cs = closes.filter((c) => c.staff_id === id); return { staff_id: id, closes: cs.length, total: sum(cs, (c) => c.variance_kes), short: cs.filter((c) => c.variance_kes < 0).length }; }),
   };
 }
-/** The end of an order's window: a named window's last hour, or half an hour after an exact time. */
-const windowEnd = (w: string): string => {
-  const named: Record<string, string> = { asubuhi: '12:00', mchana: '16:00', jioni: '20:00' };
-  if (named[w]) return named[w] as string;
-  const [h, m] = windowTime(w).split(':').map(Number) as [number, number];
-  const t = Math.min(23 * 60 + 59, h * 60 + m + 30);
-  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-};
 
 const cell = (v: unknown) => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : /^[=+@-]\D/.test(s) ? `'${s}` : s; };
 export const csv = (head: string[], rows: unknown[][]): string => [head, ...rows].map((r) => r.map(cell).join(',')).join('\n') + '\n';

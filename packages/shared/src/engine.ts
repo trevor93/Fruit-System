@@ -1,13 +1,13 @@
 // Every write, as a pure function: (data, actor, input) → new data. The screens, the offline assistant and the MCP
 // server call the same functions, so a sale is a sale wherever it was made. Corrections are new rows, never edits.
-import { businessDay, startOf, kes, round5, sum, uid, unitPrice, units as showUnits } from './money';
+import { businessDay, startOf, kes, round5, sum, tidyPhone, uid, unitPrice, units as showUnits } from './money';
 import { can, canUndo, canUser, type Action } from './permissions';
 import { balances, creditCheck, paymentCheck, supplierBalances } from './ledger';
 import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './mpesa';
-import { amountOf, named } from './catalogue';
+import { amountOf, itemName, named } from './catalogue';
 import { nextDue } from './compliance';
 import { liveSales, orderMap, undoneRows } from './sales';
-import { dates, fifo, landedCosts, onHand, openBatches, priceFrom, productOnHand, received, unitMilli, type Draw, type Ripeness } from './stock';
+import { dates, fifo, landedCosts, onHand, openBatches, pieceGrams, priceFrom, productOnHand, received, unitMilli, unitsIn, type Draw, type Ripeness } from './stock';
 import { dayMoney, expectedNow } from './cash';
 import {
   biz, type Batch, type Business, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Lang, type Order,
@@ -64,12 +64,12 @@ export function priceLine(d: FruitData, i: SaleItem): PricedLine {
   const item = find(d, 'price_items', i.price_item_id, ['That item', 'bidhaa hiyo']);
   const product = d.products.find((p) => p.id === item.product_id) ?? null;
   const batch = i.batch_id ? d.batches.find((b) => b.id === i.batch_id) ?? null : null;
-  const price = priceFrom(item, batch, product?.stock_unit === 'piece' ? product.grams_per_piece_hint : null);
+  const price = priceFrom(item, batch, product);
   const markdown = price < item.price_kes;
   if (item.kind === 'weight') {
     const grams = whole(i.money ? (i.money * item.qty) / price : i.grams ?? item.qty * (i.qty ?? 1), ['The weight', 'Uzito']);
     const line_kes = i.money ? whole(i.money, ['The amount', 'Kiasi']) : Math.max(1, Math.round((grams * price) / item.qty));
-    const units = product?.stock_unit === 'piece' ? Math.max(1, Math.round(grams / (product.grams_per_piece_hint ?? 150))) : grams;
+    const units = product?.stock_unit === 'piece' ? Math.max(1, Math.round(grams / pieceGrams(product))) : grams;
     return { item, label: item.label, qty_items: 1, units, unit_price_kes: price, line_kes, grams, batch, markdown };
   }
   const n = whole(i.qty ?? 1, ['The number', 'Idadi']);
@@ -82,7 +82,7 @@ export interface SaleInput {
 function sellLines(d0: FruitData, a: Actor, sale_id: ID, lines: PricedLine[]): FruitData {
   let d = d0;
   for (const l of lines) {
-    const row: SaleLine = { ...base(a), sale_id, price_item_id: l.item.id, product_id: l.item.product_id, label: l.label, qty_items: l.qty_items, qty_units: l.units, unit_price_kes: l.unit_price_kes, line_kes: l.line_kes, markdown: l.markdown };
+    const row: SaleLine = { ...base(a), sale_id, price_item_id: l.item.id, product_id: l.item.product_id, label: l.label, qty_items: l.qty_items, qty_units: l.units, unit_price_kes: l.unit_price_kes, line_kes: l.line_kes, markdown: l.markdown, ...(l.grams === null ? {} : { grams: l.grams }) };
     d = add(d, 'sale_lines', row);
     const pid = l.item.product_id;
     if (!pid) continue;
@@ -258,6 +258,10 @@ export function recordSpoilage(d: FruitData, a: Actor, i: { product_id: ID; qty:
 export function markDown(d: FruitData, a: Actor, batch_id: ID, unit_milli: number | null, belowCostOk = false): FruitData {
   need(a, 'markdown');
   const b = find(d, 'batches', batch_id, ['The batch', 'kreti hiyo']);
+  // Prices end in 0 or 5: a small cut on a cheap fruit can come out the same, and then nothing on the till changes.
+  const p = d.products.find((x) => x.id === b.product_id) ?? null;
+  const tiles = d.price_items.filter((i) => i.active && i.product_id === b.product_id && (!i.grade || i.grade === b.grade));
+  if (unit_milli !== null && tiles.length && !tiles.some((i) => priceFrom(i, { ...b, markdown_unit_kes_milli: unit_milli }, p) < i.price_kes)) fail('not_lower', 'That is not lower than the price now.', 'Hiyo si chini ya bei ya sasa.');
   const unit = d.products.find((p) => p.id === b.product_id)?.stock_unit ?? 'piece';
   if (unit_milli !== null) {
     if (!(unit_milli > 0)) fail('bad_number', 'Type a price.', 'Andika bei.');
@@ -265,27 +269,43 @@ export function markDown(d: FruitData, a: Actor, batch_id: ID, unit_milli: numbe
   }
   return audit(patch(d, 'batches', b.id, { markdown_unit_kes_milli: unit_milli === null ? null : Math.round(unit_milli) }), a, 'markdown', 'batches', b.id, { unit_milli, was: { markdown_unit_kes_milli: b.markdown_unit_kes_milli } });
 }
+/** What goes into a cup, or nothing when its recipe was never written. */
+const recipeOf = (d: FruitData, price_item_id: ID | null) => d.recipes.find((r) => r.price_item_id === price_item_id && r.lines.length > 0);
+/** The whole fruit that `n` more cups take from the stock. One watermelon makes many cups, so it leaves with the first
+ *  of them and not again until it is finished: what today's cups already took counts. */
+export function cupFruit(d: FruitData, item: PriceItem, n: number, day: string): Array<{ product_id: ID; qty: number }> {
+  const start = biz(d).business_day_start;
+  const today = d.batches.filter((b) => b.product_id === item.product_id && !b.purchase_line_id && businessDay(b.created_at, start) === day);
+  const ids = new Set(today.map((b) => b.id));
+  const made = sum(today, (b) => received(d, b)) / item.qty;
+  const taken = d.stock_moves.filter((m) => m.ref_type === 'cups' && m.kind === 'to_cut' && ids.has(m.ref_id ?? ''));
+  return (recipeOf(d, item.id)?.lines ?? []).map((l) => ({
+    product_id: l.product_id, qty: Math.max(0, Math.ceil(l.qty * (made + n) - 1e-9) + sum(taken.filter((m) => m.product_id === l.product_id), (m) => m.qty)),
+  }));
+}
 /** Prepare cups or jugs: the recipe draws fruit from the oldest batches, and the cups become a batch to sell today. */
 export function makeCups(d0: FruitData, a: Actor, price_item_id: ID, count: number): { data: FruitData; batch_id: ID } {
   need(a, 'cups');
   const item = find(d0, 'price_items', price_item_id, ['The cup', 'kikombe hicho']);
   const n = whole(count, ['The number', 'Idadi']);
-  const recipe = d0.recipes.find((r) => r.price_item_id === item.id) ?? fail('no_recipe', `${item.label} has no recipe yet. Add one in Settings.`, `${item.label} haina mapishi bado. Yaongeze kwenye Mipangilio.`);
+  const recipe = recipeOf(d0, item.id) ?? fail('no_recipe', `${itemName(d0, item, 'en')} has no recipe yet. Add one in Settings.`, `${itemName(d0, item, 'sw')}: mapishi hayajaandikwa. Yaongeze kwenye Mipangilio.`);
   const product = find(d0, 'products', item.product_id, ['The cup', 'kikombe hicho']);
   const day = businessDay(now(a), biz(d0).business_day_start);
   const b: Batch = { ...base(a), product_id: product.id, purchase_line_id: null, received_at: now(a), qty_in: n * item.qty, unit_cost_kes_milli: null, ...dates(product, day), grade: null, estimated: false, markdown_unit_kes_milli: null, status: 'fresh' };
   let d = add(d0, 'batches', b);
+  // A cup costs its share of the fruit, not the whole watermelon it was cut from.
   let cost: number | null = 0;
   for (const l of recipe.lines) {
-    const draws = fifo(d, l.product_id, Math.max(1, Math.round(l.qty * n)));
-    for (const x of draws) cost = cost === null || !x.batch?.unit_cost_kes_milli ? null : cost + x.qty * x.batch.unit_cost_kes_milli;
-    d = takeOut(d, a, draws, { product_id: l.product_id, ref_type: 'cups', ref_id: b.id }, () => 'to_cut');
+    const from = fifo(d0, l.product_id, Math.max(1, Math.ceil(l.qty * n - 1e-9)));
+    if (from.some((x) => !x.batch?.unit_cost_kes_milli)) cost = null;
+    if (cost !== null) cost += (l.qty * n * sum(from, (x) => x.qty * (x.batch?.unit_cost_kes_milli ?? 0))) / sum(from, (x) => x.qty);
   }
+  for (const l of cupFruit(d0, item, n, day)) if (l.qty) d = takeOut(d, a, fifo(d, l.product_id, l.qty), { product_id: l.product_id, ref_type: 'cups', ref_id: b.id }, () => 'to_cut');
   return { data: cost === null ? d : patch(d, 'batches', b.id, { unit_cost_kes_milli: Math.round(cost / b.qty_in) }), batch_id: b.id };
 }
 /** Cups sold that nobody recorded as made: make the difference, so the fruit in them leaves the stock. */
 function makeMissingCups(d: FruitData, a: Actor, item: PriceItem, units: number): FruitData {
-  if (!item.product_id || !['cup', 'juice', 'platter'].includes(item.kind) || !d.recipes.some((r) => r.price_item_id === item.id)) return d;
+  if (!item.product_id || !['cup', 'juice', 'platter'].includes(item.kind) || !recipeOf(d, item.id)) return d;
   const missing = units - productOnHand(d, item.product_id);
   return missing > 0 ? makeCups(d, { ...a, role: 'owner' }, item.id, Math.ceil(missing / item.qty)).data : d;
 }
@@ -377,7 +397,7 @@ export const deleteExpense = (d: FruitData, a: Actor, id: ID): FruitData => { ne
 
 // ── Orders ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export interface OrderInput {
-  customer_id: ID; items: Array<{ price_item_id?: ID | null; label?: string; qty: number; price_kes?: number; units?: OrderItem['units'] }>; scheduled_for: string; window: string; pickup: boolean;
+  customer_id: ID; items: Array<{ price_item_id?: ID | null; label?: string; qty: number; price_kes?: number; units?: OrderItem['units']; /** For a weight item, in place of whole kilos. */ grams?: number; money?: number }>; scheduled_for: string; window: string; pickup: boolean;
   fee_kes?: number; address_text?: string; landmark?: string; placed_via: Order['placed_via']; note?: string; rider_id?: ID | null; pay?: 'pay_on_delivery' | 'on_credit' | 'unpaid';
 }
 /** Two phones without a network reach the same number, so each ends its codes with its own letter. */
@@ -395,11 +415,17 @@ export function orderItems(d: FruitData, items: OrderInput['items']): OrderItem[
     const pi = i.price_item_id ? find(d, 'price_items', i.price_item_id, ['That item', 'bidhaa hiyo']) : null;
     const qty = whole(i.qty, ['The number', 'Idadi']);
     if (!pi) return { price_item_id: null, label: i.label || 'Fruit platter', qty, price_kes: whole(i.price_kes ?? 0, ['The price', 'Bei']), units: i.units ?? [] };
-    const recipe = d.recipes.find((r) => r.price_item_id === pi.id);
+    const recipe = recipeOf(d, pi.id);
     const p = d.products.find((x) => x.id === pi.product_id);
-    const u = pi.kind === 'weight' && p?.stock_unit === 'piece' ? Math.max(1, Math.round(pi.qty / (p.grams_per_piece_hint ?? 150))) : pi.qty;
+    if (pi.kind === 'weight') {
+      // Whole kilos stay a number of kilos; any other weight is one line with its own price.
+      const kilos = (i.grams ?? qty * pi.qty) / pi.qty;
+      const own = i.money || kilos % 1 !== 0;
+      const l = priceLine(d, { price_item_id: pi.id, ...(i.money ? { money: i.money } : own ? { grams: i.grams } : { qty: 1 }) });
+      return { price_item_id: pi.id, label: pi.label, qty: own ? 1 : kilos, price_kes: l.line_kes, units: p ? [{ product_id: p.id, qty: l.units }] : [], ...(own ? { grams: l.grams } : {}) };
+    }
     // What the buying plan reserves: the fruit in the recipe, or the item's own units.
-    const units = recipe ? recipe.lines.map((l) => ({ product_id: l.product_id, qty: l.qty })) : pi.product_id ? [{ product_id: pi.product_id, qty: u }] : [];
+    const units = recipe ? recipe.lines.map((l) => ({ product_id: l.product_id, qty: l.qty })) : pi.product_id ? [{ product_id: pi.product_id, qty: pi.qty }] : [];
     return { price_item_id: pi.id, label: pi.label, qty, price_kes: pi.price_kes, units };
   });
 }
@@ -408,6 +434,7 @@ export function createOrder(d: FruitData, a: Actor, i: OrderInput): { data: Frui
   const c = find(d, 'customers', i.customer_id, ['The customer', 'mteja huyo']);
   if (!i.items.length) fail('empty', 'Add something to the order first.', 'Ongeza kitu kwenye oda kwanza.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(i.scheduled_for)) fail('bad_date', 'Choose the day.', 'Chagua siku.');
+  if (i.scheduled_for < businessDay(now(a), biz(d).business_day_start)) fail('bad_date', 'That day has passed. Choose today or a later day.', 'Siku hiyo imepita. Chagua leo au siku ya baadaye.');
   const items = orderItems(d, i.items);
   const fee = i.pickup ? 0 : Math.max(0, Math.round(i.fee_kes ?? 0));
   const order: Order = {
@@ -426,7 +453,9 @@ const NEXT: Record<OrderStatus, OrderStatus[]> = {
 export const isUnpaid = (o: Order): boolean => o.payment_status !== 'paid' && o.status !== 'cancelled';
 export const isOpen = (o: Order): boolean => !['delivered', 'collected', 'cancelled'].includes(o.status);
 export const unpaidOrders = (d: FruitData): Order[] => d.orders.filter(isUnpaid).sort((x, y) => x.scheduled_for.localeCompare(y.scheduled_for) || x.code.localeCompare(y.code));
-const orderAccess = (a: Actor, o: Order) => { if (a.role === 'delivery' && o.rider_id !== a.id) fail('not_allowed', 'This order is not on your list.', 'Oda hii haipo kwenye orodha yako.'); else if (a.role !== 'delivery') need(a, 'orders'); };
+/** Everyone's orders, or only the ones they deliver. */
+export const allOrders = (a: Pick<Actor, 'role' | 'permissions'>): boolean => canUser({ role: a.role, permissions: a.permissions ?? {}, active: true }, 'orders');
+const orderAccess = (a: Actor, o: Order) => { if (allOrders(a)) return; need(a, 'orders_own'); if (o.rider_id !== a.id) fail('not_allowed', 'This order is not on your list.', 'Oda hii haipo kwenye orodha yako.'); };
 export const orderSale = (d: FruitData, id: ID): Sale | undefined => liveSales(d.sales).find((s) => s.order_id === id);
 
 export function setOrderStatus(d0: FruitData, a: Actor, id: ID, status: OrderStatus, note = ''): FruitData {
@@ -434,7 +463,7 @@ export function setOrderStatus(d0: FruitData, a: Actor, id: ID, status: OrderSta
   orderAccess(a, o);
   if (o.status === status) return d0;
   if (!NEXT[o.status].includes(status)) fail('bad_step', `Order ${o.code} is already ${STATUS_NAMES[o.status][0]}.`, `Oda ${o.code} tayari ${STATUS_NAMES[o.status][1]}.`);
-  if (a.role === 'delivery' && !['on_the_way', 'delivered'].includes(status)) fail('not_allowed', 'Only the owner or a seller can do this.', 'Ni mmiliki au muuzaji tu anayeweza kufanya hivi.');
+  if (!allOrders(a) && !['packed', 'on_the_way', 'delivered'].includes(status)) fail('not_allowed', 'Only the owner or a seller can do this.', 'Ni mmiliki au muuzaji tu anayeweza kufanya hivi.');
   const done = status === 'delivered' || status === 'collected';
   let d = patch(d0, 'orders', id, { status, delivered_at: done ? now(a) : o.delivered_at });
   d = add(d, 'order_events', { ...base(a), order_id: id, status, at: now(a), by_staff_id: a.id, note: note || null });
@@ -457,10 +486,13 @@ function sellOrder(d0: FruitData, a: Actor, o: Order): FruitData {
   let d = add(d0, 'sales', sale);
   for (const i of o.items) {
     const item = d.price_items.find((x) => x.id === i.price_item_id);
-    const row: SaleLine = { ...base(a), sale_id: sale.id, price_item_id: i.price_item_id, product_id: item?.product_id ?? null, label: i.label, qty_items: i.qty, qty_units: item ? item.qty * i.qty : i.qty, unit_price_kes: i.price_kes, line_kes: i.price_kes * i.qty, markdown: false };
+    const made = item && item.product_id && recipeOf(d, item.id);
+    const row: SaleLine = {
+      ...base(a), sale_id: sale.id, price_item_id: i.price_item_id, product_id: item?.product_id ?? null, label: i.label, qty_items: i.qty, qty_units: (made ? item.qty : item ? i.units[0]?.qty ?? item.qty : 1) * i.qty,
+      unit_price_kes: i.price_kes, line_kes: i.price_kes * i.qty, markdown: false, ...(item?.kind === 'weight' ? { grams: (i.grams ?? item.qty) * i.qty } : {}),
+    };
     d = add(d, 'sale_lines', row);
     const x = { ref_type: 'sale' as const, ref_id: sale.id, line_id: row.id };
-    const made = item && item.product_id && d.recipes.some((r) => r.price_item_id === item.id);
     if (made) {
       d = makeMissingCups(d, a, item, item.qty * i.qty);
       d = takeOut(d, a, fifo(d, item.product_id as ID, item.qty * i.qty), { ...x, product_id: item.product_id as ID }, () => 'sale');
@@ -478,7 +510,7 @@ export function payOrder(d: FruitData, a: Actor, id: ID, method: PayMethod, x: {
   n = add(n, 'credit_ledger', ledgerRow(a, o.customer_id, 'payment', o.total_kes, { order_id: id, method, mpesa_txn_id: x.mpesa_txn_id ?? null }));
   return add(n, 'order_events', { ...base(a), order_id: id, status: 'paid', at: now(a), by_staff_id: a.id, note: method });
 }
-export const assignRider = (d: FruitData, a: Actor, id: ID, rider_id: ID | null): FruitData => { need(a, 'orders'); return patch(d, 'orders', find(d, 'orders', id, ['The order', 'oda hiyo']).id, { rider_id }); };
+export const assignRider = (d: FruitData, a: Actor, id: ID, rider_id: ID | null): FruitData => { need(a, 'assign'); return patch(d, 'orders', find(d, 'orders', id, ['The order', 'oda hiyo']).id, { rider_id }); };
 
 // ── M-Pesa ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 export function receiveMpesa(d0: FruitData, a: Actor, p: ParsedMpesa, source: 'c2b' | 'stk' | 'sms' | 'manual' = 'sms'): { data: FruitData; txn_id: ID; match: Match; flags: string[] } {
@@ -526,8 +558,8 @@ export const ignoreTxn = (d: FruitData, a: Actor, id: ID): FruitData => { need(a
 export const pendingMpesa = (d: FruitData, at = Date.now()): Sale[] => liveSales(d.sales).filter((s) => s.mpesa_status === 'pending' && at - Date.parse(s.created_at) > 15 * 60_000);
 
 // ── Messages ───────────────────────────────────────────────────────────────────────────────────────────────────────
-export function draftMessage(d: FruitData, a: Actor, m: { to_phone: string; body: string; purpose: FruitData['outbox'][number]['purpose']; customer_id?: ID | null; channel?: FruitData['outbox'][number]['channel'] }): FruitData {
-  return add(d, 'outbox', { ...base(a), channel: m.channel ?? 'wa_link', to_phone: m.to_phone, body: m.body, purpose: m.purpose, status: 'draft', customer_id: m.customer_id ?? null, approved_by: null, sent_at: null, deleted_at: null });
+export function draftMessage(d: FruitData, a: Actor, m: { to_phone: string; body: string; purpose: FruitData['outbox'][number]['purpose']; customer_id?: ID | null; channel?: FruitData['outbox'][number]['channel']; /** The person opened WhatsApp with it: nothing waits for the owner. */ sent?: boolean }): FruitData {
+  return add(d, 'outbox', { ...base(a), channel: m.channel ?? 'wa_link', to_phone: m.to_phone, body: m.body, purpose: m.purpose, status: m.sent ? 'sent' : 'draft', customer_id: m.customer_id ?? null, approved_by: m.sent ? a.id : null, sent_at: m.sent ? now(a) : null, deleted_at: null });
 }
 export function setMessage(d: FruitData, a: Actor, id: ID, status: 'approved' | 'sent' | 'failed' | 'dropped'): FruitData {
   need(a, 'reminders');
@@ -539,8 +571,10 @@ export const notify = (d: FruitData, a: Actor, n: { kind: string; severity?: 'in
 // ── Setup ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 /** Add a row, or change the fields given when it has an id that exists. */
 function save<T extends Table>(d: FruitData, a: Actor, t: T, row: Partial<Row<T>>, defaults: Omit<Row<T>, 'id' | 'created_at'>): { data: FruitData; id: ID } {
-  if (row.id && (d[t] as Row<T>[]).some((r) => r.id === row.id)) return { data: patch(d, t, row.id, row), id: row.id };
-  const full = { ...base(a), ...defaults, ...row } as Row<T>;
+  // A field left undefined never replaces a default, the id above all: a row without one is lost when the app closes.
+  const given = Object.fromEntries(Object.entries(row).filter(([, v]) => v !== undefined)) as Partial<Row<T>>;
+  if (row.id && (d[t] as Row<T>[]).some((r) => r.id === row.id)) return { data: patch(d, t, row.id, given), id: row.id };
+  const full = { ...base(a), ...defaults, ...given } as Row<T>;
   return { data: add(d, t, full), id: full.id };
 }
 const needName = (s: string | undefined, what: string) => { if (s !== undefined && !s.trim()) fail('need_name', `${what} needs a name.`, 'Andika jina.'); };
@@ -561,21 +595,22 @@ export function saveRecipe(d: FruitData, a: Actor, price_item_id: ID, lines: Rec
   const old = d.recipes.find((r) => r.price_item_id === price_item_id);
   return save(d, a, 'recipes', { id: old?.id, price_item_id, lines: lines.filter((l) => l.qty > 0) }, { price_item_id, lines: [] }).data;
 }
+const phoned = <T extends { phone?: string }>(x: T): T => (x.phone === undefined ? x : { ...x, phone: tidyPhone(x.phone) });
 export function saveSupplier(d: FruitData, a: Actor, s: Partial<Supplier>) {
   need(a, 'suppliers'); needName(s.name, 'The supplier');
-  return save(d, a, 'suppliers', s, { name: '', phone: '', kind: 'wholesaler', market: '', notes: '' });
+  return save(d, a, 'suppliers', phoned(s), { name: '', phone: '', kind: 'wholesaler', market: '', notes: '' });
 }
 export function saveCustomer(d: FruitData, a: Actor, c: Partial<Customer>) {
   if (a.kind !== 'system') need(a, 'customers');
   needName(c.name, 'The customer');
   if (a.role !== 'owner' && c.credit_limit_kes !== undefined && c.credit_limit_kes !== (d.customers.find((x) => x.id === c.id)?.credit_limit_kes ?? 0)) fail('not_allowed', 'Only the owner sets credit limits.', 'Ni mmiliki tu anayeweka kikomo cha deni.');
-  return save(d, a, 'customers', c, { name: '', nickname: '', phone: '', kind: 'regular', location_text: '', landmark: '', zone: '', credit_limit_kes: 0, notes: '' });
+  return save(d, a, 'customers', phoned(c), { name: '', nickname: '', phone: '', kind: 'regular', location_text: '', landmark: '', zone: '', credit_limit_kes: 0, notes: '' });
 }
 export function saveStaff(d: FruitData, a: Actor, s: Partial<Staff>) {
   need(a, 'staff_admin'); needName(s.name, 'This person');
   const old = d.staff.find((x) => x.id === s.id);
   if (old?.role === 'owner' && (s.active === false || (s.role && s.role !== 'owner')) && d.staff.filter((x) => x.role === 'owner' && x.active).length < 2) fail('last_owner', 'The business needs an owner.', 'Biashara inahitaji mmiliki.');
-  const r = save(d, a, 'staff', s, { name: '', phone: '', role: 'seller', active: true, food_cert_expires_on: null, photo: null, permissions: {} });
+  const r = save(d, a, 'staff', phoned(s), { name: '', phone: '', role: 'seller', active: true, food_cert_expires_on: null, photo: null, permissions: {} });
   return { ...r, data: audit(r.data, a, old ? 'change' : 'add', 'staff', r.id, { role: s.role, active: s.active }) };
 }
 export function saveBusiness(d: FruitData, a: Actor, b: Partial<Business>): FruitData {
@@ -751,7 +786,7 @@ export function priceAdvice(d: FruitData, item: PriceItem): number | null {
   const p = d.products.find((x) => x.id === item.product_id);
   const b = d.batches.filter((x) => x.product_id === item.product_id && x.unit_cost_kes_milli && received(d, x) > 0).sort((x, y) => y.received_at.localeCompare(x.received_at))[0];
   if (!p || !b?.unit_cost_kes_milli) return null;
-  const u = item.kind === 'weight' && p.stock_unit === 'piece' ? item.qty / (p.grams_per_piece_hint ?? 150) : item.qty;
+  const u = unitsIn(item, p);
   return round5((u * b.unit_cost_kes_milli) / 1000 / (1 - biz(d).settings.target_margin_pct / 100));
 }
 export { can, onHand, orderMap };

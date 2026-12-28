@@ -21,6 +21,9 @@ export const unitPrice = (milli: number, unit: 'piece' | 'gram', sw = false): st
 /** The first letter as a capital, where a sentence starts with a name. */
 export const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** "1 customer", "2 customers". */
+export const plural = (n: number, one: string, many = `${one}s`): string => `${num(n)} ${Math.round(n) === 1 ? one : many}`;
+
 export const uid = (): string => globalThis.crypto.randomUUID();
 
 const shift = (at: string | Date | number) => new Date(new Date(at).getTime() + EAT);
@@ -39,6 +42,13 @@ export function businessDay(when: string | Date | number, start = '04:30'): stri
 export const startOf = (day: string, start = '04:30'): string => at(day, start);
 export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 export const daysBetween = (a: string, b: string): number => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+/** A date as people say it: "today", "tomorrow", "Tue, 29 Dec"; the year only when it is another one. */
+export function dayWords(day: string, today: string, sw = false): string {
+  const n = daysBetween(today, day);
+  if (n === 0) return sw ? 'leo' : 'today';
+  if (n === 1) return sw ? 'kesho' : 'tomorrow';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString(sw ? 'sw-KE' : 'en-KE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
+}
 /** 0 = Sunday. */
 export const weekday = (day: string): number => new Date(`${day}T00:00:00Z`).getUTCDay();
 export const sum = <T>(xs: readonly T[], f: (x: T) => number): number => xs.reduce((a, x) => a + f(x), 0);
@@ -51,6 +61,10 @@ export function normalizePhone(p: string): string | null {
   const k = phoneKey(p);
   return /^[71]\d{8}$/.test(k) ? `254${k}` : null;
 }
+/** A phone number as the book keeps it: Kenyan mobiles in one form, anything else as typed. */
+export const tidyPhone = (p?: string | null): string => normalizePhone(p ?? '') ?? (p ?? '').trim();
+/** What a call button dials; a number that is not a Kenyan mobile is dialled as it was typed. */
+export const telLink = (p: string): string => { const n = normalizePhone(p); return `tel:${n ? `+${n}` : p.replace(/[^\d+]/g, '')}`; };
 export function waLink(phone: string, text: string): string {
   return `https://wa.me/${normalizePhone(phone) ?? phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`;
 }

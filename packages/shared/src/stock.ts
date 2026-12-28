@@ -85,19 +85,28 @@ export const unitMilli = (landed: number, qty: number): number => (qty > 0 ? Mat
 export const moveCost = (m: Pick<StockMove, 'qty' | 'batch_id'>, batches: Map<string, Batch>): number => (m.qty * ((m.batch_id && batches.get(m.batch_id)?.unit_cost_kes_milli) || 0)) / 1000;
 export const batchMap = (d: FruitData): Map<string, Batch> => new Map(d.batches.map((b) => [b.id, b]));
 
+/** What one piece weighs, for a fruit counted by the piece that also has a kilo price. */
+export const pieceGrams = (p: Pick<Product, 'grams_per_piece_hint'>): number => p.grams_per_piece_hint || 150;
+/** The stock units in one of a price tile: 3 for a heap of 3; a kilo of oranges is 5.6 of them. */
+export const unitsIn = (item: Pick<PriceItem, 'kind' | 'qty'>, p: Pick<Product, 'stock_unit' | 'grams_per_piece_hint'> | null | undefined): number => (item.kind === 'weight' && p?.stock_unit === 'piece' ? item.qty / pieceGrams(p) : item.qty);
 /** The price of a tile when it sells from this batch: its markdown when it has one, never above the normal price. */
-export function priceFrom(item: PriceItem, b: Batch | null, gramsPerPiece: number | null = null): number {
+export function priceFrom(item: PriceItem, b: Batch | null, p: Product | null = null): number {
   if (!b?.markdown_unit_kes_milli) return item.price_kes;
-  const u = item.kind === 'weight' && gramsPerPiece ? item.qty / gramsPerPiece : item.qty;
+  const u = unitsIn(item, p);
   return Math.min(item.price_kes, round5((u * b.markdown_unit_kes_milli) / 1000));
+}
+/** The marked-down batch a tile can sell from, its price there, and whether no other fruit is left at the full price. */
+export function lowered(d: FruitData, item: PriceItem): { batch: Batch; price: number; all: boolean } | null {
+  if (!item.product_id) return null;
+  const open = openBatches(d, item.product_id, item.grade);
+  const batch = open.find((b) => b.markdown_unit_kes_milli);
+  const price = priceFrom(item, batch ?? null, d.products.find((p) => p.id === item.product_id) ?? null);
+  return batch && price < item.price_kes ? { batch, price, all: open.every((b) => b.markdown_unit_kes_milli) } : null;
 }
 /** The product's own price per stock unit × 1000: the cheapest of its tiles, so a markdown is below all of them. */
 export function unitPriceMilli(d: FruitData, productId: string): number | null {
   const p = d.products.find((x) => x.id === productId);
-  const prices = d.price_items.filter((i) => i.product_id === productId && i.active && i.kind !== 'crate').map((i) => {
-    const u = i.kind === 'weight' && p?.stock_unit === 'piece' ? i.qty / (p.grams_per_piece_hint ?? i.qty) : i.qty;
-    return (i.price_kes * 1000) / u;
-  });
+  const prices = d.price_items.filter((i) => i.product_id === productId && i.active && i.kind !== 'crate').map((i) => (i.price_kes * 1000) / unitsIn(i, p));
   return prices.length ? Math.round(Math.min(...prices)) : null;
 }
 

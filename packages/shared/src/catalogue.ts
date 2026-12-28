@@ -1,6 +1,6 @@
 // Appendix B: the starting catalogue shown at onboarding. The owner edits every value; prices start empty.
-import { units } from './money';
-import type { ItemKind, Lang, Product, Settings } from './types';
+import { num, units, weight } from './money';
+import type { FruitData, ItemKind, Lang, OrderItem, PriceItem, Product, SaleLine, Settings } from './types';
 
 export type CatalogueRow = Pick<Product, 'name_sw' | 'name_en' | 'kind' | 'stock_unit' | 'ripen_days_min' | 'ripen_days_max' | 'life_days' | 'pieces_per_crate_hint' | 'grams_per_piece_hint'> & { key: string; words: string[]; sells: ItemKind[] };
 const row = (key: string, name_sw: string, name_en: string, ripen: [number, number], life: number, sells: ItemKind[], words: string[], x: Partial<CatalogueRow> = {}): CatalogueRow => ({
@@ -32,6 +32,36 @@ export function named(p: Pick<Product, 'key' | 'name_en' | 'stock_unit'>, n: num
 }
 /** "3 mangoes", "4.18 kg of grapes"; "embe 3", "zabibu 4.18 kg": stock units of a fruit, as people say them. */
 export const amountOf = (p: Product, n: number, lang: Lang): string => (lang === 'sw' ? `${p.name_sw.toLowerCase()} ${units(n, p.stock_unit)}` : `${units(n, p.stock_unit)} ${named(p, n)}`);
+/** What a price tile sells: "Mango", "Mango heap of 3", "Grapes per kilo"; "Embe", "Embe fungu la 3", "Zabibu kwa kilo". */
+export function itemName(d: Pick<FruitData, 'products'>, i: Pick<PriceItem, 'product_id' | 'label' | 'kind' | 'qty'>, lang: Lang): string {
+  const p = d.products.find((x) => x.id === i.product_id);
+  if (!p) return i.label;
+  const n = lang === 'sw' ? p.name_sw : p.name_en;
+  if (i.kind === 'heap') return lang === 'sw' ? `${n} fungu la ${i.qty}` : `${n} heap of ${i.qty}`;
+  if (i.kind === 'weight') return lang === 'sw' ? `${n} kwa kilo` : `${n} per kilo`;
+  return i.kind === 'crate' ? `${n} ${lang === 'sw' ? 'kreti' : 'crate'}` : n;
+}
+const OWN_LINES: Record<string, string> = { Delivery: 'Kupelekewa', 'Fruit platter': 'Sahani ya matunda' };
+/** A line of a sale or an order by name, as it was then: "Mango heap of 3", or "500 g of grapes" for what went on the scale. */
+export function lineName(d: Pick<FruitData, 'products' | 'price_items'>, l: SaleLine | OrderItem, lang: Lang): string {
+  const item = d.price_items.find((x) => x.id === l.price_item_id);
+  const p = d.products.find((x) => x.id === item?.product_id);
+  if (!item || !p) return (lang === 'sw' && OWN_LINES[l.label]) || l.label;
+  const sold = 'sale_id' in l;
+  if (item.kind === 'weight') {
+    const g = sold ? l.grams ?? (p.stock_unit === 'gram' ? l.qty_units : Math.round((l.line_kes * item.qty) / l.unit_price_kes)) : (l.grams ?? item.qty) * l.qty;
+    return lang === 'sw' ? `${p.name_sw} ${weight(g)}` : `${weight(g)} of ${named(p, 2).replace(/^of /, '')}`;
+  }
+  // The heap may hold another number of fruit today.
+  const size = item.kind !== 'heap' ? item.qty : sold ? l.qty_units / l.qty_items : l.units[0]?.qty ?? item.qty;
+  return itemName(d, { ...item, qty: size }, lang);
+}
+/** The same with how many: "2 × Mango heap of 3", "500 g of grapes". */
+export function lineText(d: Pick<FruitData, 'products' | 'price_items'>, l: SaleLine | OrderItem, lang: Lang): string {
+  const n = 'sale_id' in l ? l.qty_items : l.qty;
+  const w = d.price_items.find((x) => x.id === l.price_item_id)?.kind === 'weight';
+  return w ? lineName(d, l, lang) : `${num(n)} × ${lineName(d, l, lang)}`;
+}
 /** "a, b and c". */
 export const listOf = (xs: string[], lang: Lang): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ${lang === 'sw' ? 'na' : 'and'} ${xs[xs.length - 1]}`);
 

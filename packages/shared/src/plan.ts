@@ -61,11 +61,11 @@ export function velocity(d: FruitData, productId: string, forDay: string, window
 export interface BuyLine { product_id: string; demand: number; reserved: number; usable: number; packs: number; pack: Pack; units: number; cost_kes: number | null; stockouts: number }
 export interface BuyPlan { day: string; lines: BuyLine[]; budget_kes: number }
 
-/** Units reserved by the open orders of a day. */
+/** Units reserved by the orders of a day that are not packed yet: packing takes the fruit out of stock. */
 export function reserved(d: FruitData, day: string): Map<string, number> {
   const out = new Map<string, number>();
   for (const o of d.orders) {
-    if (o.scheduled_for !== day || !['new', 'packed'].includes(o.status)) continue;
+    if (o.scheduled_for !== day || o.status !== 'new') continue;
     for (const i of o.items) for (const u of i.units) out.set(u.product_id, (out.get(u.product_id) ?? 0) + u.qty * i.qty);
   }
   return out;

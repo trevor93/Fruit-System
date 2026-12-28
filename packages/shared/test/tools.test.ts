@@ -11,6 +11,7 @@ import { markDown, recordSale } from '../src/engine';
 import { emptyData, type FruitData } from '../src/types';
 import { addDays, businessDay } from '../src/money';
 import { debtors } from '../src/ledger';
+import { at, onlyBatch } from './helpers';
 
 const now = new Date('2026-11-24T10:00:00.000Z'); // Tuesday 13:00
 let d: FruitData;
@@ -69,7 +70,7 @@ describe('the utterances run against the book', () => {
   });
   it('speaks and saves prices by the kilo for fruit kept by weight, and by the piece for the rest', () => {
     const now = new Date('2026-12-28T08:00:00.000Z');
-    const book = makeDemo(now);
+    const book = onlyBatch(makeDemo(now), 'grapes', 4130, 1846, at('2026-12-25', '05:30'));
     const c = (lang: 'en' | 'sw', x: Partial<ToolCtx> = {}): ToolCtx => ({ ...ctx('owner', x), lang, now, actor: { ...ctx().actor, id: book.staff.find((s) => s.role === 'owner')!.id } });
     const go = (s: string, x: ToolCtx, data = book) => { const p = parseIntent(s, { now, vocab: vocabOf(data) }); return runTool(data, p.call.tool, p.call.args, x); };
     const tile = book.price_items.find((i) => book.products.find((p) => p.id === i.product_id)?.key === 'grapes')!;

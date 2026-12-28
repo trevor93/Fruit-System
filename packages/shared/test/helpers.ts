@@ -1,6 +1,7 @@
 import * as E from '../src/engine';
 import type { Actor } from '../src/engine';
 import { DEFAULT_SETTINGS } from '../src/catalogue';
+import { onHand } from '../src/stock';
 import { emptyData, type FruitData, type ItemKind } from '../src/types';
 
 export const NOW = '2026-11-24T07:00:00.000Z'; // Tuesday 10:00 in Nairobi
@@ -27,3 +28,9 @@ export function stall() {
   return { d: su.data, ids: { ...ids, customer: cu.id, supplier: su.id } };
 }
 export const at = (day: string, time: string) => new Date(`${day}T${time}:00+03:00`).toISOString();
+/** The sample book with one known batch of a fruit, so a test does not hang on what the sample happened to sell. */
+export function onlyBatch(d: FruitData, key: string, qty: number, cost_kes: number, when: string): FruitData {
+  const id = d.products.find((p) => p.key === key)!.id;
+  const n = { ...d, batches: d.batches.map((b) => (b.product_id === id ? { ...b, qty_in: b.qty_in - onHand(d, b) } : b)) };
+  return E.recordPurchase(n, owner(when), { method: 'cash', lines: [{ product_id: id, packs: 1, pack: 'crate', qty, cost_kes, ripeness: 'ripe' }] }).data;
+}

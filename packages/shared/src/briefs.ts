@@ -1,5 +1,5 @@
 // Dawn, midday and evening briefs (section 9.5), written from the numbers; no model is needed.
-import { addDays, businessDay, hourOf, kes, num, sum, units, weight } from './money';
+import { addDays, businessDay, hourOf, kes, num, plural, sum, units, weight } from './money';
 import { countAlarm, missingIn, sellToday } from './alerts';
 import { debtors, supplierBalances } from './ledger';
 import { buyingPlan } from './plan';
@@ -38,14 +38,14 @@ export function brief(d: FruitData, kind: BriefKind, now: Date, lang: Lang): str
       plan.lines.length ? L('Good morning. To buy: ', 'Habari za asubuhi. Nunua: ') + plan.lines.slice(0, 6).map((l) => `${name(l.product_id)} ${bought(d, l, lang)}`).join(', ') + '.' : L('Good morning. The stock you have is enough for today.', 'Habari za asubuhi. Stoki uliyonayo inatosha leo.'),
       plan.budget_kes ? L(`About ${kes(plan.budget_kes)}${cash === null ? '' : `; ${kes(cash)} was in the box at closing`}.`, `Karibu ${kes(plan.budget_kes)}${cash === null ? '' : `; ${kes(cash)} zilikuwa kwenye kasha`}.`) : '',
       owed ? L(`You owe suppliers ${kes(owed)}.`, `Unadaiwa na wasambazaji ${kes(owed)}.`) : '',
-      due.length ? L(`${num(due.length)} order${due.length > 1 ? 's' : ''} for today, ${kes(sum(due, (o) => o.total_kes))}.`, `Oda ${num(due.length)} za leo, ${kes(sum(due, (o) => o.total_kes))}.`) : '',
+      due.length ? L(`${plural(due.length, 'order')} for today, ${kes(sum(due, (o) => o.total_kes))}.`, `Oda ${num(due.length)} za leo, ${kes(sum(due, (o) => o.total_kes))}.`) : '',
     ].filter(Boolean);
   }
   const r = report(d, today, today);
   if (kind === 'midday') {
     const list = sellToday(d, today);
     return [
-      L(`So far today: ${kes(r.revenue)} from ${num(r.count)} sales.`, `Mpaka sasa: ${kes(r.revenue)}, mauzo ${num(r.count)}.`),
+      L(`So far today: ${kes(r.revenue)} from ${plural(r.count, 'sale')}.`, `Mpaka sasa: ${kes(r.revenue)}, mauzo ${num(r.count)}.`),
       list.length ? L('Sell first: ', 'Uza kwanza: ') + list.slice(0, 5).map((s) => `${name(s.batch.product_id)} ${show(s.batch.product_id, s.units)}`).join(', ') + '.' : L('Everything on the stall is fresh.', 'Matunda yote ni mabichi.'),
       list.some((s) => s.advice) ? L(`Mark down: ${list.filter((s) => s.advice).slice(0, 3).map((s) => name(s.batch.product_id)).join(', ')}.`, `Punguza bei: ${list.filter((s) => s.advice).slice(0, 3).map((s) => name(s.batch.product_id)).join(', ')}.`) : '',
     ].filter(Boolean);

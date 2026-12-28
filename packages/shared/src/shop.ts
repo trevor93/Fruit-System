@@ -1,8 +1,9 @@
 // The public order page /o/<slug> (section 8 item 16): what a visitor may see, and how an order from there is written.
 // The same code runs on the phone (no server yet) and in the Netlify function.
-import { DEFAULT_SETTINGS } from './catalogue';
+import { DEFAULT_SETTINGS, lineText } from './catalogue';
 import { createOrder, saveCustomer, WriteError, type Actor } from './engine';
 import { addDays, businessDay, normalizePhone, phoneKey } from './money';
+import { windowsLeft, type Window } from './swtime';
 import { biz, type BrandKey, type FruitData, type ID, type ItemKind, type Order, type PriceItem } from './types';
 
 export interface ShopItem { id: ID; name_en: string; name_sw: string; key: string | null; kind: ItemKind; qty: number; price_kes: number }
@@ -35,10 +36,12 @@ export function placeOrder(d0: FruitData, i: PublicOrder, now = new Date()): { d
   if (!items.length || !items.every((x) => shown.has(x.id))) throw new WriteError('empty', 'Choose what you want first.', 'Chagua unachotaka kwanza.');
   const today = businessDay(now, biz(d0).business_day_start);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(i.day) || i.day < today || i.day > addDays(today, 30)) throw new WriteError('bad_date', 'Choose a day in the next 30 days.', 'Chagua siku ndani ya siku 30 zijazo.');
+  if (/^(asubuhi|mchana|jioni)$/.test(i.window) && !windowsLeft(i.day, now).includes(i.window as Window)) throw new WriteError('bad_time', 'That part of the day is already over. Choose a later time.', 'Muda huo umepita. Chagua muda wa baadaye.');
   const window = /^(asubuhi|mchana|jioni|([01]\d|2[0-3]):[0-5]\d)$/.test(i.window) ? i.window : 'asubuhi';
   const zones = biz(d0).settings.zone_fees;
   const zone = i.zone && Object.prototype.hasOwnProperty.call(zones, i.zone) ? i.zone : '';
   const pin = /^-?\d{1,2}\.\d{3,7},-?\d{1,3}\.\d{3,7}$/.test(i.pin ?? '') ? (i.pin as string) : '';
+  if (!i.pickup && !zone && Object.keys(zones).length) throw new WriteError('need_zone', 'Choose how far you are.', 'Chagua uko umbali gani.');
   let d = d0;
   // A visitor never learns or changes what the stall knows about a phone number.
   let id = d.customers.find((c) => phoneKey(c.phone) === phoneKey(phone))?.id;
@@ -48,6 +51,6 @@ export function placeOrder(d0: FruitData, i: PublicOrder, now = new Date()): { d
     landmark: text(i.landmark, 120), address_text: [zone, pin].filter(Boolean).join(' '), placed_via: 'order_page', note: text(i.note, 200) || undefined,
   });
 }
-/** What the person who ordered may see with their code and phone. */
-export const orderView = (o: Order) => ({ code: o.code, status: o.status, payment_status: o.payment_status, total_kes: o.total_kes, scheduled_for: o.scheduled_for, window: o.window, items: o.items.map((x) => ({ label: x.label, qty: x.qty })) });
+/** What the person who ordered may see with their code and phone, in both languages. */
+export const orderView = (d: FruitData, o: Order) => ({ code: o.code, status: o.status, payment_status: o.payment_status, total_kes: o.total_kes, scheduled_for: o.scheduled_for, window: o.window, items: o.items.map((x) => ({ label: x.label, qty: x.qty, en: lineText(d, x, 'en'), sw: lineText(d, x, 'sw') })) });
 export type OrderView = ReturnType<typeof orderView>;

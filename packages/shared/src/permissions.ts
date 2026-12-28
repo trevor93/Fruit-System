@@ -17,7 +17,7 @@ export const ACTION_GROUPS: Array<{ group: 'stall' | 'fruit' | 'orders' | 'custo
 export const OWNER_ONLY: ReadonlySet<Action> = new Set<Action>(['see_profit', 'see_costs', 'suppliers', 'reports', 'prices', 'settings', 'staff_admin', 'expenses', 'reconcile', 'markdown', 'void', 'reminders', 'compliance']);
 
 const ALLOW: Record<Exclude<Role, 'owner'>, Action[]> = {
-  seller: ['sell', 'close_own', 'stock', 'buy', 'spoil', 'count', 'cups', 'orders', 'customers', 'debt_record', 'debt_pay', 'see_money'],
+  seller: ['sell', 'close_own', 'stock', 'buy', 'spoil', 'count', 'cups', 'orders', 'assign', 'customers', 'debt_record', 'debt_pay', 'see_money'],
   delivery: ['orders_own', 'close_own'],
 };
 export const can = (role: Role, action: Action) => role === 'owner' || ALLOW[role].includes(action);

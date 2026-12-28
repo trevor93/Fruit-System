@@ -1,6 +1,7 @@
 // Kiswahili time (Appendix C): saa moja = 07:00; the period word fixes morning, afternoon, evening or night.
 import { findNumbers } from './swnum';
-import { businessDay, weekday } from './money';
+import { at, businessDay, weekday } from './money';
+import type { Lang } from './types';
 
 export type DayPart = 'asubuhi' | 'mchana' | 'jioni' | 'usiku' | null;
 const PERIOD_WORDS: Array<[RegExp, Exclude<DayPart, null>]> = [
@@ -77,3 +78,15 @@ export const windowFor = (hour: number): Window => (hour < 12 ? 'asubuhi' : hour
 export const WINDOW_HOURS: Record<Window, number> = { asubuhi: 9, mchana: 13, jioni: 17 };
 /** The hour an order's window means: a name, or an exact "HH:MM". */
 export const windowTime = (w: string): string => (w in WINDOW_HOURS ? `${String(WINDOW_HOURS[w as Window]).padStart(2, '0')}:00` : /^\d{2}:\d{2}$/.test(w) ? w : '12:00');
+const ENDS: Record<Window, string> = { asubuhi: '12:00', mchana: '16:00', jioni: '20:00' };
+/** The last moment an order is on time: the end of a named window, or half an hour after an exact time. */
+export function windowEnd(w: string): string {
+  if (w in ENDS) return ENDS[w as Window];
+  const t = Math.min(23 * 60 + 59, toMin(windowTime(w)) + 30);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+/** The windows of a day that have not ended yet. */
+export const windowsLeft = (day: string, now: Date): Window[] => (Object.keys(ENDS) as Window[]).filter((w) => Date.parse(at(day, ENDS[w])) > now.getTime());
+const WINDOW_NAMES: Record<Window, [string, string]> = { asubuhi: ['in the morning', 'asubuhi'], mchana: ['in the afternoon', 'mchana'], jioni: ['in the evening', 'jioni'] };
+/** "in the morning", "at 10:00"; "asubuhi", "10:00" (never "saa": that is the Swahili clock). */
+export const windowWords = (w: string, lang: Lang): string => (w in WINDOW_NAMES ? WINDOW_NAMES[w as Window][lang === 'sw' ? 1 : 0] : lang === 'sw' ? windowTime(w) : `at ${windowTime(w)}`);

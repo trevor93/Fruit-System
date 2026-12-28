@@ -14,7 +14,7 @@ export interface SpokenItem { product: string; unit?: ItemKind; pack?: Pack; qty
 export interface Vocab { name: string; words: string[] }
 export const BASE_VOCAB: Vocab[] = CATALOGUE.map((c) => ({ name: c.name_en, words: c.words }));
 
-const SW_HINT = /\b(ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|weka|andika|tumeuza|nimeuza|nimenunua|tumenunua|fungu|kreti|nusu|robo|embe|ndizi|parachichi|machungwa|zabibu|imeoza|zimeoza|amelipa|ripoti|habari|funga|siku|matumizi|upotevu|uza|punguza|ngapi|lini|mwezi|wiki|wote|soko|asante|mambo|niaje|sasa|futa|rudisha|ondoa|shusha|oda|msaada|nisaidie|amechukua|anachukua|ndiyo|hapana)\b/i;
+const SW_HINT = /\b(ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|weka|andika|tumeuza|nimeuza|nimenunua|tumenunua|fungu|kreti|nusu|robo|embe|ndizi|parachichi|machungwa|zabibu|imeoza|zimeoza|amelipa|ripoti|habari|funga|siku|matumizi|upotevu|uza|punguza|ngapi|lini|mwezi|wiki|wote|soko|asante|mambo|niaje|sasa|futa|rudisha|ondoa|shusha|oda|msaada|nisaidie|amechukua|anachukua|ndiyo|hapana|pesa|gani|tatizo|shida|mteja|ongeza|stoo|usafiri|ushuru|kodi|mauzo|faida|iko|kuna|hakuna|zangu|mia|elfu|mbili|tatu|nne|tano|sita|saba|nane|tisa|kumi|imepakiwa|imefika|(?:nime|tume|wame|zime|yame|sija|hatuja|haja|nita|tuta)[a-z]{2,})\b/i;
 export const detectLang = (t: string): Lang => (SW_HINT.test(t) ? 'sw' : 'en');
 
 const UNIT: Array<[RegExp, ItemKind]> = [
@@ -158,7 +158,7 @@ export function parseItems(text: string, vocab: Vocab[] = BASE_VOCAB): SpokenIte
 }
 const nameOfMade = (toks: string[], unitAt: number): string => {
   const rest = toks.slice(unitAt).join(' ');
-  if (/saladi|salad|mchanganyiko|mix/.test(rest)) return 'salad';
+  if (/saladi|salad|mchanganyiko|mix/.test(toks.join(' '))) return 'salad';
   if (/juisi|juice/.test(rest)) return 'juice';
   return /sahani|platter|plate/.test(rest) ? 'platter' : 'cup';
 };
@@ -180,7 +180,7 @@ function nameAfter(text: string, lead: RegExp, vocab: Vocab[]): string | null {
 function nameBefore(text: string, verb: RegExp): string | null {
   const m = text.match(verb);
   if (!m?.index) return null;
-  const words = text.slice(0, m.index).replace(/^(andika|record|weka)\s+/i, '').trim();
+  const words = text.slice(0, m.index).replace(/^(andika|record|weka)\s+/i, '').replace(/\s+(has|have|had|just|already|today|leo|jana|yesterday|tayari)$/i, '').trim();
   return words ? title(words) : null;
 }
 function periodOf(t: string, other: 'today' | 'week' = 'today'): string {
@@ -196,7 +196,17 @@ const EXPENSES: Array<[RegExp, ExpenseCategory]> = [
 ];
 const REASONS: Array<[RegExp, string]> = [[/pasuka|burst|cracked|split/, 'imepasuka'], [/liwa|wadudu|insects?|eaten|pests?/, 'imeliwa'], [/anguka|fell|dropped|bruised/, 'imeanguka']];
 
-export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; hours?: { open: string; close: string } } = {}): Parsed {
+interface Known { now?: Date; vocab?: Vocab[]; hours?: { open: string; close: string }; /** Whom the owner buys from: "nimelipa Wakulima 2000" is a payment to them. */ suppliers?: string[] }
+/** The tools that write something from a plain statement. A question, a "not" and a "will" never write. */
+const WRITES = new Set(['record_sale', 'record_purchase', 'record_spoilage', 'make_cups', 'count_received', 'record_stock_count', 'add_debt', 'record_payment', 'record_expense', 'pay_supplier', 'create_order', 'add_customer', 'mark_down', 'set_price']);
+const ASKS = /\b(ngapi|nini|nani|gani|lini|how much|how many|which|what|who|when|did (we|i|he|she|they)|do (we|i|you)|have (we|i)|is there|are there)\b/;
+const NOT_DONE = /\b(not|did ?n'?t|do ?n'?t|have ?n'?t|has ?n'?t|was ?n'?t|never|will|going to)\b|\b(sija|hatuja|haja|hawaja|siku(?=uz|nunu|lip|tup)|hatuku|haku(?=uz|nunu|lip)|hawaku|usi|msi|nita|tuta|ata(?=nunua|lipa|uza))[a-z]+/;
+export function parseIntent(input: string, opts: Known = {}): Parsed {
+  const p = read(input, opts);
+  const t = input.toLowerCase();
+  return WRITES.has(p.call.tool) && (ASKS.test(t) || NOT_DONE.test(t)) ? { ...p, call: { tool: 'unknown', args: { text: input.trim() } } } : p;
+}
+function read(input: string, opts: Known): Parsed {
   const text = input.trim();
   const t = text.toLowerCase().replace(/\s+/g, ' ');
   const vocab = opts.vocab ?? BASE_VOCAB;
@@ -207,32 +217,40 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
   const call = (tool: string, args: Record<string, unknown> = {}): Parsed => ({ call: { tool, args }, lang });
   const items = () => parseItems(t, vocab);
   const said = (grams: number | undefined, n: number | undefined) => (grams !== undefined ? { grams } : { counted: n });
-  const question = /\?|\b(ngapi|nini|nani|gani|lini|how much|how many|which|what|who|when)\b/.test(t);
+  const question = t.includes('?') || ASKS.test(t);
 
   if (/^(habari|mambo|sasa|niaje|hujambo|hello|hi|hey|good (morning|evening|afternoon))\b/.test(t) && t.split(' ').length <= 4) return call('greeting');
   if (/^(asante|thank you|thanks|shukran)\b/.test(t)) return call('thanks');
   if (/^(help|msaada|nisaidie|unaweza kufanya nini|what can you do)/.test(t)) return call('help');
 
+  const fruit = () => items()[0]?.product || productIn(t, vocab) || undefined;
+
   // Questions first: they hold the same words as the commands.
-  if (/(nadaiwa|ninadaiwa|tunadaiwa|\bi owe\b|do we owe|we owe)/.test(t)) return call('supplier_balance', { supplier: nameAfter(text, /(nadaiwa|daiwa) na\s+/i, vocab) ?? nameAfter(text, /\bowe\s+(?!\?)/i, vocab) ?? undefined });
+  const debtor = nameBefore(text, /\s(anadaiwa|ana deni|anadai)\b/i) ?? (question ? nameAfter(text, /(deni la|does|has|do)\s+/i, vocab) : null);
+  if (debtor && /(anadaiwa|\bdeni\b|\bowes?\b|\bdebt\b)/.test(t) && !/^(i|we|you)$/i.test(debtor) && !/\b(i|we) owe\b/.test(t)) return call('find_customer', { query: debtor.replace(/\s+(ni|owes?|now|sasa)( .*)?$/i, '') });
+  if (/\b(nadaiwa|ninadaiwa|tunadaiwa|i owe|do we owe|we owe)\b/.test(t)) return call('supplier_balance', { supplier: nameAfter(text, /(nadaiwa|daiwa)( ngapi)? na\s+(?!wasambazaji|msambazaji)/i, vocab) ?? nameAfter(text, /\bowe\s+(?!\?|(?:the |my |our |all )*(?:suppliers?|people|anyone|everyone)\b)/i, vocab) ?? undefined });
   if (/(tuma|andika)\s+(kumbusho|ukumbusho)|\bremind\b|reminders?/.test(t)) return call('draft_reminders');
   if (/(hajalipa|hawajalipa|hazijalipwa|not paid|hasn'?t paid|haven'?t paid|unpaid)/.test(t) && /(oda|orders?|delivery)/.test(t)) return call('list_orders', { unpaid: true });
-  if (/(nani\s+ana(ni)?dai|wanaonidai|wananidai|who owes|debtors|wanaodaiwa|madeni yangu)/.test(t)) return call('list_debtors', { min_kes: /(zaidi ya|more than|over|above|juu ya)/.test(t) && last ? last.value : 0 });
+  if (/(nani\s+(hajalipa|hawajalipa)|who (has|have) ?n[o']?t( yet)? paid|nani\s+ana(ni)?dai|wanaonidai|wananidai|who owes|debtors|wanaodaiwa|madeni yangu)/.test(t)) return call('list_debtors', { min_kes: /(zaidi ya|more than|over|above|juu ya)/.test(t) && last ? last.value : 0 });
   if (/(ninunue nini|tununue nini|kununua nini|what (should|do) (i|we) buy|what to buy|buying (list|plan)|orodha ya kununua)/.test(t)) return call('buying_plan', { date: addDays(businessDay(now), dayOffset(t, now) ?? 1) });
-  if (/(nini kiuzwe|kiuzwe leo|sell (today|first)|ya kuuza leo|yanaiva|zinaiva|must go today)/.test(t)) return call('get_sell_today');
+  if (/(nini kiuzwe|kiuzwe leo|sell (today|first)|ya kuuza leo|yanaiva|zinaiva|must go today)/.test(t) && !/\b(how much|how many|did|ngapi)\b/.test(t)) return call('get_sell_today');
+  if (/(faida|profit)/.test(t) && !/(gani|zaidi|which|most|best|fruit|tunda|margin)/.test(t)) return call('get_report', { period: periodOf(t) });
   if (/(faida|margins?|profit|earns?)/.test(t)) return call('get_margins', { period: periodOf(t, 'week') });
-  if (/(upotevu|(which|what|how much|gani|ngapi).*(spoil|waste|rot|oza)|spoilage|wastage)/.test(t)) return call('get_spoilage', { period: periodOf(t, 'week') });
+  if (/(upotevu|(which|what|how much|gani|ngapi|nini).*(spoil|waste|rot|oza)|spoilage|wastage)/.test(t)) return call('get_spoilage', { period: periodOf(t, 'week') });
   if (/(ripoti|\breport\b)/.test(t)) return call('get_report', { period: periodOf(t) });
-  if (/(muhuri|mizani|scale|stamp|leseni|licen[cs]e|permit|kibali|cheti|certificate)/.test(t) && question) return call('compliance_status', { kind: /muhuri|mizani|scale|stamp/.test(t) ? 'scale_stamp' : /cheti|certificate/.test(t) ? 'food_certificate' : undefined });
-  if (/(hesabu ya pesa|cash check|pesa iko sawa|variance)/.test(t)) return call('get_cash_check');
-  if (/(tumeuza|nimeuza|mauzo|sold|sell|sales|how did (we|i) do|tumefanyaje|hesabu ya leo)/.test(t) && question) {
+  if (/(muhuri|mizani|scale|stamp|leseni|licen[cs]e|permit|kibali|cheti|certificate)/.test(t) && question) return call('compliance_status', { kind: /muhuri|mizani|scale|stamp/.test(t) ? 'scale_stamp' : /cheti|certificate/.test(t) ? 'food_certificate' : /soko|market/.test(t) ? 'market_licence' : /licen[cs]es\b/.test(t) ? undefined : 'business_permit' });
+  if (/(hesabu ya pesa|cash check|pesa iko sawa|variance|cash (is )?(right|correct|short)|cash should|kasha(ni)? .*ngapi)/.test(t)) return call('get_cash_check');
+  if (/\b(alerts?|attention|tatizo|matatizo|shida|arifa)\b/.test(t)) return call('get_alerts');
+  if (/\b(prices?|cost|bei|how much (is|are|for))\b/.test(t) && question && fruit() && !/(meuza|sold|sell|bought|nunu)/.test(t)) return call('get_price', { product: fruit() });
+  if ((/(meuza|mauzo|\bsold\b|\bsell\b|how did (we|i) do|tumefanyaje|hesabu ya leo|(money|cash) .*(make|made|get|got|take|took)|mepata .*pesa|mepata ngapi)/.test(t) && question) || /^(total |all |our )*sales\b|^mauzo (ya|yote|wiki|mwezi|leo|jana)/.test(t)) {
     const p = periodOf(t);
-    return p === 'today' ? call('get_today') : call('get_summary', { period: p });
+    const of = fruit();
+    return p === 'today' ? call('get_today', of ? { product: of } : {}) : call('get_summary', { period: p, ...(of ? { product: of } : {}) });
   }
-  if (/(imebaki|zimebaki|yamebaki|left|remaining|in stock|stoo|stock)/.test(t) && question) return call('get_stock', { product: items()[0]?.product || undefined });
-  if (/(oda|orders?)\b/.test(t) && question && !/^(andika|weka)/.test(t)) return call('list_orders', { date: addDays(businessDay(now), dayOffset(t, now) ?? 0) });
+  if (((/(imebaki|zimebaki|yamebaki|\bleft\b|remaining|in stock|\bstoo\b|\bstock\b|\bdo (we|i) (still )?have\b|\b(tuna|nina|kuna|una)\b)/.test(t) && question) || /^(the |my |our )*(stock|stoo|stoki)$/.test(t.replace(/[?.!]/g, '')))) return call('get_stock', { product: fruit() });
+  if (/\b(oda|orders?)\b/.test(t) && !/^(andika|weka|write|new)\b/.test(t) && !items().some((i) => i.product) && (question || /\borders\b/.test(t) || /\b(my|zangu|today'?s|za leo|za kesho|all|zote|show|list|nionyeshe)\b/.test(t))) return call('list_orders', { date: addDays(businessDay(now), dayOffset(t, now) ?? 0) });
 
-  if (/^(funga (siku|leo|hesabu))|^close (the )?(day|stall)/.test(t)) return call('start_close');
+  if (/^(tu)?funga? (siku|leo|hesabu|duka)|^tufunge\b|^(let'?s |let us |please )?close( up)?( (the|our|my) (day|stall|shop)| now)?$|^close (the )?(day|stall)/.test(t.replace(/[.!]$/, ''))) return call('start_close');
   const code = t.match(/\btm[-\s]?(\d{3,6}[a-z]?)\b/);
   // "Futa oda TM-1041" cancels that order, "rudisha bei ya kawaida" is about a price: neither takes back the last thing done.
   if (/\bundo\b|^(cancel|delete|remove|take back) (that|it|the last)\b/.test(t) || (/^(futa|ondoa|rudisha)\b/.test(t) && !code && !/\bbei\b/.test(t) && !items().some((i) => i.product))) return call('undo_last_action', /\b(sale|mauzo)\b/.test(t) ? { what: 'sale' } : {});
@@ -253,11 +271,19 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
     return call('update_order', { code: `TM-${code[1]!.toUpperCase()}`, status, paid: paid || undefined, method: paid ? payMethod(t) : undefined });
   }
 
+  const add = text.match(/^(?:add|ongeza|andika|sajili|new)\s+(?:a\s+)?(?:new\s+)?(?:customer|mteja)(?:\s+mpya)?\s*:?\s+([^\d+,]+?)[\s,]*(\+?\d[\d\s-]{7,})?$/i);
+  if (add) return call('add_customer', { name: title(add[1] as string), ...(add[2] ? { phone: add[2].trim() } : {}) });
+
   // Counting a crate: "kreti ina embe sabini na tano", "the crate has 75 mangoes".
   if (/\b(kreti|gunia|boksi|mkungu|crate|sack|box|bunch)\b.*\b(ina|zina|una|lina|has|had|have|holds)\b|\b(ina|zina|yana)\s+(kilo|gramu)\b/.test(t) && last) return call('count_received', { product: productIn(t, vocab) ?? '', ...said(weightIn(t), last.value) });
   if (/(\bweigh(ed|s)?\b|nimepima|tumepima)/.test(t) && !/(\bsold\b|meuza)/.test(t) && weightIn(t)) return call('count_received', { product: productIn(t, vocab) ?? '', grams: weightIn(t) });
 
-  if (/(oza\b|meoza|haribika|mbovu|pasuka|anguka|meliwa|rotten|rotted|spoil(ed|t)|went bad|gone bad|burst|bruised)/.test(t)) {
+  const gone = /\b(gave|given|give) (away|out|for free|free)|\bfor free\b|\bbure\b|(nime|tume|ame|wame)gawa/.test(t) ? 'give' : /\b(we|i) (ate|eat)\b|\b(ate|eaten)\b|own use|(nime|tume|ame|wame|me)kula\b/.test(t) && !/wadudu|insects?|pests?|\brats?\b|panya/.test(t) ? 'own_use' : null;
+  if (gone) {
+    const i = items()[0];
+    return call('record_spoilage', { product: i?.product ?? '', ...(i?.grams ? { grams: i.grams } : i?.qty !== undefined ? { qty: i.qty } : {}), kind: gone });
+  }
+  if (/(oza\b|meoza|\beaten\b|haribika|mbovu|pasuka|anguka|meliwa|rotten|rotted|spoil(ed|t)|went bad|gone bad|burst|bruised)/.test(t)) {
     const i = items()[0];
     return call('record_spoilage', { product: i?.product ?? '', ...(i?.grams ? { grams: i.grams } : i?.qty !== undefined ? { qty: i.qty } : {}), reason: REASONS.find(([re]) => re.test(t))?.[1] ?? 'imeoza' });
   }
@@ -280,9 +306,12 @@ export function parseIntent(input: string, opts: { now?: Date; vocab?: Vocab[]; 
     }));
     return call('record_purchase', { supplier: nameAfter(text, /(kutoka kwa|kutoka|\bfrom)\s+/i, vocab) ?? undefined, lines, transport_kes: side(/usafiri|transport|boda|nauli/), fees_kes: side(/ushuru|fee/), method: payMethod(t) });
   }
+  const paid = t.match(/^(?:we |i )?(?:lipa|nime(?:m|wa)?lipa|tume(?:m|wa)?lipa|paid|pay)\s+(?:to\s+)?([a-z]+)/)?.[1];
+  const seller = paid && paid.length > 2 ? opts.suppliers?.find((x) => x.toLowerCase().split(/\s+/).some((w) => w === paid)) : undefined;
+  if (seller && last) return call('pay_supplier', { supplier: seller, amount_kes: last.value, method: payMethod(t) === 'mpesa' ? 'mpesa' : 'cash' });
   if (/(lipa|nimemlipa|nimelipa|\bpaid\b|\bpay\b)\s+(msambazaji|supplier)/.test(t) && last) return call('pay_supplier', { supplier: nameAfter(text, /(msambazaji|supplier)\s+/i, vocab) ?? '', amount_kes: last.value, method: payMethod(t) });
 
-  if (/(matumizi|\bexpenses?\b|tumelipa|nimelipa|we paid|i paid)/.test(t) && last) return call('record_expense', { category: EXPENSES.find(([re]) => re.test(t))?.[1] ?? 'other', amount_kes: last.value, note: text.replace(/^(matumizi|expenses?)\s*:?\s*/i, '') });
+  if (/(matumizi|\bexpenses?\b|tumelipa|nimelipa|we paid|i paid|^paid\b)/.test(t) && last) return call('record_expense', { category: EXPENSES.find(([re]) => re.test(t))?.[1] ?? 'other', amount_kes: last.value, note: text.replace(/^(matumizi|expenses?)\s*:?\s*/i, '') });
   if (/(amelipa|ameleta pesa|\bpaid\b|payment from)/.test(t) && last) return call('record_payment', { customer: nameBefore(text, /\s(amelipa|ameleta|paid)\b/i) ?? nameAfter(text, /payment from\s+/i, vocab) ?? '', amount_kes: last.value, method: payMethod(t) === 'mpesa' ? 'mpesa' : 'cash' });
 
   if (/(\boda\b|\border\b)/.test(t)) {

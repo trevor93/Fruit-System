@@ -10,11 +10,14 @@ import { openBatches, productOnHand } from '../src/stock';
 import { findNumbers } from '../src/swnum';
 import { runTool, vocabOf, type ToolResult } from '../src/tools';
 import type { FruitData } from '../src/types';
-import { at, NOW, owner, stall } from './helpers';
+import { at, NOW, onlyBatch, owner, stall } from './helpers';
 
 const now = new Date('2026-12-28T08:00:00.000Z'); // Monday 11:00
 let book: FruitData;
-beforeAll(() => { book = makeDemo(now); }, 60_000);
+beforeAll(() => {
+  book = makeDemo(now);
+  for (const [key, qty, cost] of [['mango', 80, 1600], ['grapes', 5040, 2016], ['orange', 100, 500]] as const) book = onlyBatch(book, key, qty, cost, at('2026-12-28', '05:30'));
+}, 60_000);
 const say = (s: string, d = book, confirmed = false): ToolResult => {
   const p = parseIntent(s, { now, vocab: vocabOf(d) });
   return runTool(d, p.call.tool, p.call.args, { actor: { id: d.staff.find((x) => x.role === 'owner')!.id, role: 'owner', kind: 'assistant' }, lang: p.lang, now, confirmed });
@@ -42,12 +45,12 @@ describe('fruit kept by weight is said and saved in kilos', () => {
     expect(openBatches(r.data, r.data.products.find((p) => p.key === 'grapes')!.id).pop()!.unit_cost_kes_milli).toBe(400);
   });
   it('says what is missing in kilos: the assistant, the evening message and the alert', () => {
-    const r = say('I counted 5 kilos of grapes and 3 mangoes');
-    expect(r.text).toMatch(/^Counted\. 4\.18 kg of grapes and 4 mangoes missing, about KSh [\d,]+\.$/);
-    expect(brief(r.data, 'evening', now, 'en').join(' ')).toContain('Missing at the count: 4.18 kg of grapes and 4 mangoes, about');
-    expect(brief(r.data, 'evening', now, 'sw').join(' ')).toContain('Hazipo kwenye hesabu: zabibu 4.18 kg na embe 4, karibu');
-    expect(alerts(r.data, now, 'en').some((a) => a.title === '4.18 kg of grapes and 4 mangoes missing')).toBe(true);
-    expect(say('I counted 9 mangoes').text).toBe('Counted. 2 mangoes more than was written. Corrected.');
+    const r = say('I counted 2 kilos of grapes and 3 mangoes');
+    expect(r.text).toMatch(/^Counted\. 3\.04 kg of grapes and 77 mangoes missing, about KSh [\d,]+\.$/);
+    expect(brief(r.data, 'evening', now, 'en').join(' ')).toContain('Missing at the count: 3.04 kg of grapes and 77 mangoes, about');
+    expect(brief(r.data, 'evening', now, 'sw').join(' ')).toContain('Hazipo kwenye hesabu: zabibu 3.04 kg na embe 77, karibu');
+    expect(alerts(r.data, now, 'en').some((a) => a.title === '3.04 kg of grapes and 77 mangoes missing')).toBe(true);
+    expect(say('I counted 82 mangoes').text).toBe('Counted. 2 mangoes more than was written. Corrected.');
   });
   it('says what orders need in kilos, and nothing for less than one', () => {
     const o = say('Order of 2 kilos of grapes for Mama Achieng tomorrow').data;

@@ -73,7 +73,9 @@ export interface Sale {
   cash_kes: number; mpesa_kes: number; credit_kes: number; mpesa_status: 'none' | 'pending' | 'confirmed'; mpesa_txn_id: ID | null;
   status: 'complete' | 'void'; void_of: ID | null; busy_batch: boolean; note: string | null; created_at: string;
 }
-export interface SaleLine { id: ID; sale_id: ID; price_item_id: ID | null; product_id: ID | null; label: string; qty_items: number; qty_units: number; unit_price_kes: number; line_kes: number; markdown: boolean; created_at: string }
+export interface SaleLine { id: ID; sale_id: ID; price_item_id: ID | null; product_id: ID | null; label: string; qty_items: number; qty_units: number; unit_price_kes: number; line_kes: number; markdown: boolean; created_at: string;
+  /** Sold on the scale: the weight, in grams. */
+  grams?: number | null }
 export type CustomerKind = 'walk_in' | 'regular' | 'office' | 'hotel' | 'school' | 'event' | 'reseller';
 export interface Customer { id: ID; name: string; nickname: string; phone: string; kind: CustomerKind; location_text: string; landmark: string; zone: string; credit_limit_kes: number; notes: string; created_at: string }
 export interface CreditRow {
@@ -86,7 +88,8 @@ export interface SupplierRow {
 }
 export type OrderStatus = 'new' | 'packed' | 'on_the_way' | 'delivered' | 'collected' | 'cancelled';
 export type OrderPay = 'unpaid' | 'paid' | 'on_credit' | 'pay_on_delivery';
-export interface OrderItem { price_item_id: ID | null; label: string; qty: number; price_kes: number; units: Array<{ product_id: ID; qty: number }> }
+/** `units`: the fruit in one of it. `grams`: the weight of one of it, when it is not the price tile's own (half a kilo). */
+export interface OrderItem { price_item_id: ID | null; label: string; qty: number; price_kes: number; units: Array<{ product_id: ID; qty: number }>; grams?: number | null }
 export interface Order {
   id: ID; code: string; customer_id: ID; items: OrderItem[]; total_kes: number; fee_kes: number; scheduled_for: string;
   /** asubuhi, mchana, jioni, or an exact "HH:MM". */
