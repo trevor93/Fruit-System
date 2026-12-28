@@ -3,6 +3,7 @@
 const UNITS: Record<string, number> = {
   sifuri: 0, moja: 1, mbili: 2, tatu: 3, nne: 4, tano: 5, sita: 6, saba: 7, nane: 8, tisa: 9,
   mmoja: 1, miwili: 2, mitatu: 3, minne: 4, mitano: 5,
+  kimoja: 1, viwili: 2, vitatu: 3, vinne: 4, vitano: 5, vinane: 8, minane: 8, manane: 8, wanane: 8,
   wawili: 2, watatu: 3, wanne: 4, watano: 5, mawili: 2, matatu: 3, manne: 4, matano: 5,
 };
 const TENS: Record<string, number> = { kumi: 10, ishirini: 20, thelathini: 30, arobaini: 40, hamsini: 50, sitini: 60, sabini: 70, themanini: 80, tisini: 90 };

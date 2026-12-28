@@ -18,7 +18,7 @@ import { buyingPlan } from './plan';
 import { report, periodDays, type Period } from './reports';
 import { lowered, onHand, openBatches, productOnHand } from './stock';
 import { windowsLeft, windowTime, windowWords } from './swtime';
-import { biz, type ComplianceKind, type Customer, type FruitData, type ID, type ItemKind, type Lang, type OrderStatus, type PriceItem, type Product, type SaleLine, type Supplier } from './types';
+import { biz, type ComplianceKind, type Customer, type ExpenseCategory, type FruitData, type ID, type ItemKind, type Lang, type OrderStatus, type PriceItem, type Product, type SaleLine, type Supplier } from './types';
 
 export interface ToolCtx { actor: Actor; lang: Lang; now: Date; confirmed?: boolean }
 export interface ToolResult { ok: boolean; data: FruitData; text: string; card?: Card; sticker?: StickerId; confirm?: string; ask?: boolean; json?: unknown;
@@ -79,7 +79,12 @@ function tile(d: FruitData, c: ToolCtx, i: z.infer<typeof ITEM>): PriceItem {
   const live = d.price_items.filter((x) => x.active);
   const made = findByName(live.filter((x) => ['cup', 'juice', 'platter'].includes(x.kind)), i.product, (x) => { const p = d.products.find((y) => y.id === x.product_id); return [x.label, p?.name_en ?? '', p?.name_sw ?? '']; });
   if (i.unit && ['cup', 'juice', 'platter'].includes(i.unit)) {
-    const same = made.length ? made : live.filter((x) => x.kind === i.unit);
+    // "Passion juice": the fruit is heard first, so look for the drink made of it.
+    const first = (s?: string) => s?.toLowerCase().split(' ')[0] ?? '-';
+    const f = d.products.find((p) => p.name_en === i.product);
+    const of = live.filter((x) => x.kind === i.unit);
+    const its = f ? of.filter((x) => { const p = d.products.find((y) => y.id === x.product_id); return !!p && (p.name_en.toLowerCase().includes(first(f.name_en)) || p.name_sw.toLowerCase().includes(first(f.name_sw))); }) : [];
+    const same = made.length ? made : its.length ? its : of;
     if (same.length === 1) return same[0] as PriceItem;
     throw new Ask(same.length ? L(c, `Which one: ${same.map((x) => tn(d, c, x)).join(' or ')}?`, `Gani: ${same.map((x) => tn(d, c, x)).join(' au ')}?`) : L(c, 'There is no cup or juice with that name. Add it in Settings.', 'Hakuna kikombe au juisi ya jina hilo. Iongeze kwenye Mipangilio.'));
   }
@@ -91,12 +96,13 @@ function tile(d: FruitData, c: ToolCtx, i: z.infer<typeof ITEM>): PriceItem {
   if (i.each_kes) fit = fit.filter((x) => x.price_kes === i.each_kes || lowered(d, x)?.price === i.each_kes);
   if (fit.length === 1) return fit[0] as PriceItem;
   if (fit.length > 1) throw new Ask(L(c, `Which one: ${fit.map((x) => `${tn(d, c, x)} at ${kes(x.price_kes)}`).join(' or ')}?`, `Gani: ${fit.map((x) => `${tn(d, c, x)} ya ${kes(x.price_kes)}`).join(' au ')}?`));
+  if (kind === 'weight' && i.money && !i.grams) throw new Ask(L(c, `How many ${named(p, 2)}?`, `${p.name_sw} ngapi?`));
   if (kind === 'weight') throw new Ask(L(c, `${p.name_en} has no kilo price. What is it?`, `${p.name_sw} haina bei ya kilo. Ni ngapi?`));
   if (!i.unit && of.length === 1) return of[0] as PriceItem;
   throw new Ask(of.length ? L(c, `How do you sell it: ${of.map((x) => `${tn(d, c, x)} at ${kes(x.price_kes)}`).join(' or ')}?`, `Unauza vipi: ${of.map((x) => `${tn(d, c, x)} ${kes(x.price_kes)}`).join(' au ')}?`) : L(c, `${p.name_en} has no price yet. Add one in Settings.`, `${p.name_sw} haina bei bado. Iongeze kwenye Mipangilio.`));
 }
 /** Marked-down fruit sells at its lower price when that price was said, or when no other of it is left. */
-const saleItem = (d: FruitData, c: ToolCtx, i: z.infer<typeof ITEM>): E.SaleItem => { const t = tile(d, c, i); const low = lowered(d, t); return { price_item_id: t.id, batch_id: low && (low.all || low.price === i.each_kes) ? low.batch.id : null, ...(t.kind === 'weight' ? { grams: i.grams ?? (i.qty ? i.qty * t.qty : undefined), money: i.money } : { qty: i.qty ?? 1 }) }; };
+const saleItem = (d: FruitData, c: ToolCtx, i: z.infer<typeof ITEM>, each?: number): E.SaleItem => { const t = tile(d, c, i); const low = lowered(d, t); return { price_item_id: t.id, batch_id: low && (low.all || low.price === (i.each_kes ?? each)) ? low.batch.id : null, ...(t.kind === 'weight' ? { grams: i.grams ?? (i.qty ? i.qty * t.qty : undefined), money: i.money } : { qty: i.qty ?? 1 }) }; };
 function person<T extends { id: ID; name: string }>(c: ToolCtx, rows: T[], q: string, names: (r: T) => string[], what: [string, string]): T {
   const hit = findByName(rows, q, names);
   if (hit.length === 1) return hit[0] as T;
@@ -113,13 +119,15 @@ const methodName = (c: ToolCtx, m: string) => ({ cash: L(c, 'cash', 'cash'), mpe
 const big = (c: ToolCtx, n: number) => n > CONFIRM_ABOVE && !c.confirmed;
 const periodName = (c: ToolCtx, p: Period) => ({ today: L(c, 'Today', 'Leo'), yesterday: L(c, 'Yesterday', 'Jana'), week: L(c, 'The last 7 days', 'Siku 7 zilizopita'), month: L(c, 'The last 30 days', 'Siku 30 zilizopita') })[p];
 
-function sell(d: FruitData, c: ToolCtx, items: Array<z.infer<typeof ITEM>>, method: 'cash' | 'mpesa' | 'credit', customerId: ID | null, busy = false): ToolResult {
-  const list = items.map((i) => saleItem(d, c, i));
+function sell(d: FruitData, c: ToolCtx, items: Array<z.infer<typeof ITEM>>, method: 'cash' | 'mpesa' | 'credit', customerId: ID | null, { busy = false, said, unsure }: { busy?: boolean; said?: number; unsure?: boolean } = {}): ToolResult {
+  const list = items.map((i) => saleItem(d, c, i, said && items.length === 1 ? said / (i.qty ?? 1) : undefined));
   const lines = list.map((i) => E.priceLine(d, i));
   const total = sum(lines, (l) => l.line_kes);
   const name = (l: E.PricedLine) => (l.grams === null ? tn(d, c, l.item) : lineName(d, { sale_id: '', price_item_id: l.item.id, label: l.label, qty_items: 1, qty_units: l.units, unit_price_kes: l.unit_price_kes, line_kes: l.line_kes, grams: l.grams } as SaleLine, c.lang));
   const text = lines.map((l) => `${l.grams === null ? `${num(l.qty_items)} × ` : ''}${name(l)}${l.markdown ? L(c, ' at the lower price', ' kwa bei iliyopunguzwa') : ''}`).join(', ');
-  if (big(c, total)) return confirm(d, L(c, `Record ${text} for ${kes(total)}, ${methodName(c, method)}?`, `Niandike ${text}, ${kes(total)}, ${methodName(c, method)}?`));
+  // Another price was said than the one on the till: never save a different amount without a word.
+  if (said !== undefined && said !== total && !c.confirmed) return confirm(d, L(c, `At your prices ${text} is ${kes(total)}, not ${kes(said)}. Record ${kes(total)}?`, `Kwa bei zako ${text} ni ${kes(total)}, si ${kes(said)}. Niandike ${kes(total)}?`));
+  if ((unsure && !c.confirmed) || big(c, total)) return confirm(d, L(c, `Record ${text} for ${kes(total)}, ${methodName(c, method)}?`, `Niandike ${text}, ${kes(total)}, ${methodName(c, method)}?`));
   let r;
   try { r = E.recordSale(d, c.actor, { items: list, method, customer_id: customerId, busy, allowOverLimit: c.confirmed }); } catch (e) {
     if (e instanceof WriteError && e.code === 'over_limit') return confirm(d, `${E.wordsOf(e, c.lang)} ${L(c, 'Record it anyway?', 'Niandike hata hivyo?')}`);
@@ -155,14 +163,14 @@ const findOrder = (d: FruitData, c: ToolCtx, code: string) => {
   if (!o || (!E.allOrders(c.actor) && o.rider_id !== c.actor.id)) throw new Ask(L(c, `I do not find order ${code}.`, `Simpati oda ${code}.`));
   return o;
 };
-const SPENT = { transport: 'usafiri', market_fee: 'ushuru wa soko', stall_rent: 'kodi ya kibanda', bags_cups: 'mifuko na vikombe', water: 'maji', ice: 'barafu', knives_boards: 'visu na mbao', wages: 'mishahara', licence: 'leseni', scale: 'mizani', phone: 'simu', other: 'mengine' };
+const SPENT: Record<ExpenseCategory, [string, string]> = { transport: ['transport', 'usafiri'], market_fee: ['market fee', 'ushuru wa soko'], stall_rent: ['stall rent', 'kodi ya kibanda'], bags_cups: ['bags and cups', 'mifuko na vikombe'], water: ['water', 'maji'], ice: ['ice', 'barafu'], knives_boards: ['knives and boards', 'visu na mbao'], wages: ['wages', 'mishahara'], licence: ['licence', 'leseni'], scale: ['scale', 'mizani'], phone: ['airtime', 'simu'], other: ['other expenses', 'mengine'] };
 const OWNER: Tool['who'] = ['owner'];
 const STALL: Tool['who'] = ['owner', 'seller'];
 const ALL: Tool['who'] = ['owner', 'seller', 'delivery'];
 
 export const TOOLS: Record<string, Tool> = {
-  record_sale: { about: 'Record a sale of pieces, heaps, kilos, cups or juice.', who: STALL, schema: { items: z.array(ITEM).min(1).max(40), method: METHOD, customer: name.optional() }, run: (d, a, c) => sell(d, c, a.items, a.method, a.customer ? customerOrNew(d, c, a.customer).id : null) },
-  record_busy_tally: { about: 'Record the counts of a busy hour as one sale per payment method.', who: STALL, schema: { items: z.array(ITEM).min(1).max(40), method: METHOD }, run: (d, a, c) => sell(d, c, a.items, a.method, null, true) },
+  record_sale: { about: 'Record a sale of pieces, heaps, kilos, cups or juice.', who: STALL, schema: { items: z.array(ITEM).min(1).max(40), method: METHOD, customer: name.optional(), said_kes: amount.optional().describe('The money the person said, to check against the prices'), unsure: z.boolean().optional().describe('Ask before writing: the words may not mean a sale') }, run: (d, a, c) => sell(d, c, a.items, a.method, a.customer ? customerOrNew(d, c, a.customer).id : null, { said: a.said_kes, unsure: a.unsure }) },
+  record_busy_tally: { about: 'Record the counts of a busy hour as one sale per payment method.', who: STALL, schema: { items: z.array(ITEM).min(1).max(40), method: METHOD }, run: (d, a, c) => sell(d, c, a.items, a.method, null, { busy: true }) },
   undo_last_action: { about: 'Undo the last thing done: a sale, a purchase, spoilage, a count, cups, a debt, a payment, an expense, an order step or a price (sellers: their own, within 2 minutes).', who: STALL, schema: { what: z.enum(['any', 'sale']).default('any').describe('"sale": the last sale, whatever was done after it') }, run: (d, a, c) => { const r = E.undoLast(d, c.actor, { sale: a.what === 'sale' }); return say(r.data, L(c, `Undone: ${r.what[0]}.`, `Nimebatilisha: ${r.what[1]}.`)); } },
   void_sale: { about: 'Void a sale by its id, with the reason.', who: OWNER, schema: { sale_id: z.string().uuid(), reason: name }, run: (d, a, c) => {
     const s = d.sales.find((x) => x.id === a.sale_id);
@@ -284,7 +292,13 @@ export const TOOLS: Record<string, Tool> = {
     const r = E.createOrder(d, c.actor, { customer_id: cu.id, items: a.items.map((i: any) => { const t = tile(d, c, i); return { price_item_id: t.id, qty: i.qty ?? 1, ...(t.kind === 'weight' ? { grams: i.grams, money: i.money } : {}) }; }), scheduled_for: a.date, window, pickup: !a.delivery, landmark: a.landmark, placed_via: 'assistant' });
     return say(r.data, L(c, `Order ${r.order.code} for ${cu.name}: ${r.order.items.map((i) => lineText(d, i, 'en')).join(', ')}, ${kes(r.order.total_kes)}, ${when}.`, `Oda ${r.order.code} ya ${cu.name}: ${r.order.items.map((i) => lineText(d, i, 'sw')).join(', ')}, ${kes(r.order.total_kes)}, ${when}.`), { card: { type: 'receipt', title: r.order.code, rows: r.order.items.map((i) => ({ label: lineName(d, i, c.lang), sub: `${num(i.qty)} × ${kes(i.price_kes)}`, value: kes(i.qty * i.price_kes) })), total: kes(r.order.total_kes), note: cu.name, go: 'oda' }, json: { code: r.order.code, total_kes: r.order.total_kes } });
   } },
-  list_orders: { about: 'Orders of a day, or every order not paid.', who: ALL, schema: { date: day.optional(), unpaid: z.boolean().optional() }, run: (d, a, c) => {
+  list_orders: { about: 'Orders of a day, every order not paid, or one order by its code.', who: ALL, schema: { date: day.optional(), unpaid: z.boolean().optional(), code: name.optional() }, run: (d, a, c) => {
+    if (a.code) {
+      const o = findOrder(d, c, a.code);
+      const who = d.customers.find((x) => x.id === o.customer_id)?.name ?? '';
+      const [en, sw] = E.STATUS_NAMES[o.status];
+      return say(d, L(c, `Order ${o.code}, ${who}: ${en}, ${o.payment_status === 'paid' ? 'paid' : 'not paid'}. ${kes(o.total_kes)}, ${dayWords(o.scheduled_for, today(d, c), false)} ${windowTime(o.window)}.`, `Oda ${o.code}, ${who}: ${sw}, ${o.payment_status === 'paid' ? 'imelipwa' : 'haijalipwa'}. ${kes(o.total_kes)}, ${dayWords(o.scheduled_for, today(d, c), true)} ${windowTime(o.window)}.`), { json: { code: o.code, status: o.status, payment: o.payment_status, total_kes: o.total_kes } });
+    }
     const mine = (o: FruitData['orders'][number]) => E.allOrders(c.actor) || o.rider_id === c.actor.id;
     const list = (a.unpaid ? E.unpaidOrders(d) : d.orders.filter((o) => o.scheduled_for === (a.date ?? today(d, c)) && o.status !== 'cancelled')).filter(mine);
     const cn = (id: ID) => d.customers.find((x) => x.id === id)?.name ?? '';
@@ -308,9 +322,9 @@ export const TOOLS: Record<string, Tool> = {
     return say(d, hit.length ? hit.slice(0, 5).map((x) => `${x.name}${(bal.get(x.id) ?? 0) > 0 ? ` (${kes(bal.get(x.id) ?? 0)})` : ''}`).join(', ') + '.' : L(c, `I do not find ${a.query}.`, `Simpati ${a.query}.`), { json: hit.slice(0, 5).map((x) => ({ name: x.name, kind: x.kind, owes_kes: bal.get(x.id) ?? 0 })) });
   } },
   add_customer: { about: 'Add a customer.', who: STALL, schema: { name, phone: z.string().max(20).optional(), landmark: z.string().max(200).optional() }, run: (d, a, c) => say(E.saveCustomer(d, c.actor, { name: a.name, phone: a.phone ?? '', landmark: a.landmark ?? '' }).data, L(c, `Added ${a.name}.`, `Nimemwongeza ${a.name}.`)) },
-  add_debt: { about: 'Sell on credit (items) or write down an amount a customer owes.', who: STALL, schema: { customer: name, items: z.array(ITEM).max(20).optional(), amount_kes: amount.optional(), note: z.string().max(200).optional() }, run: (d, a, c) => {
+  add_debt: { about: 'Sell on credit (items) or write down an amount a customer owes.', who: STALL, schema: { customer: name, items: z.array(ITEM).max(20).optional(), amount_kes: amount.optional(), said_kes: amount.optional(), note: z.string().max(200).optional() }, run: (d, a, c) => {
     const cu = customerOrNew(d, c, a.customer);
-    if (a.items?.length) return { ...sell(d, c, a.items, 'credit', cu.id), sticker: undefined };
+    if (a.items?.length) return { ...sell(d, c, a.items, 'credit', cu.id, { said: a.said_kes }), sticker: undefined };
     if (!a.amount_kes) return ask(d, L(c, 'How much, or which fruit?', 'Kiasi gani, au matunda gani?'));
     if (big(c, a.amount_kes)) return confirm(d, L(c, `Write ${kes(a.amount_kes)} to ${cu.name}'s account?`, `Niandike deni la ${kes(a.amount_kes)} kwa ${cu.name}?`));
     let n;
@@ -330,11 +344,16 @@ export const TOOLS: Record<string, Tool> = {
     return say(d, list.length ? L(c, `${plural(list.length, 'customer')} ${list.length === 1 ? 'owes' : 'owe'} ${kes(total)}. ${list.slice(0, 3).map((x) => `${x.party.name} ${kes(x.balance)}`).join(', ')}.`, `Wateja ${num(list.length)} wanadaiwa ${kes(total)}. ${list.slice(0, 3).map((x) => `${x.party.name} ${kes(x.balance)}`).join(', ')}.`) : L(c, 'Nobody owes you more than that.', 'Hakuna anayedaiwa zaidi ya hapo.'), { card: list.length ? { type: 'list', title: L(c, 'Debts', 'Madeni'), rows: list.slice(0, 12).map((x) => ({ label: x.party.name, sub: L(c, `${x.oldest_days} days`, `siku ${x.oldest_days}`), value: kes(x.balance), tone: x.bucket === '30+' ? 'rot' : x.bucket === '8-30' ? 'ripe' : undefined })), total: kes(total), go: 'madeni' } : undefined, json: list.map((x) => ({ name: x.party.name, owes_kes: x.balance, days: x.oldest_days })) });
   } },
   draft_reminders: { about: 'Draft a reminder for each customer who owes; the owner approves each one before it is sent.', who: OWNER, schema: { customers: z.array(name).max(50).optional() }, run: (d, a, c) => {
-    const only = a.customers?.map((q: string) => customer(d, c, q).id);
+    const only: Customer[] | undefined = a.customers?.map((q: string) => customer(d, c, q));
     const open = new Set(d.outbox.filter((o) => o.status === 'draft' && !o.deleted_at && o.purpose === 'reminder').map((o) => o.customer_id));
-    const list = debtors(d.customers, d.credit_ledger, today(d, c)).filter((x) => x.party.phone && !open.has(x.party.id) && (!only || only.includes(x.party.id)));
+    const owing = debtors(d.customers, d.credit_ledger, today(d, c));
+    const list = owing.filter((x) => x.party.phone && !open.has(x.party.id) && (!only || only.some((y) => y.id === x.party.id)));
     const n = list.reduce((acc, x) => E.draftMessage(acc, c.actor, { to_phone: x.party.phone, body: reminderText(x, biz(d), c.lang), purpose: 'reminder', customer_id: x.party.id }), d);
-    return say(n, list.length ? L(c, `${plural(list.length, 'reminder')} ${list.length === 1 ? 'is' : 'are'} ready. Read and send ${list.length === 1 ? 'it' : 'each one'} in Messages.`, `Ukumbusho ${num(list.length)} uko tayari. Idhinisha kila mmoja kwenye Madeni.`) : L(c, 'There is nobody to remind.', 'Hakuna wa kukumbusha.'), { json: { drafted: list.length } });
+    const one = only?.length === 1 ? only[0] : undefined;
+    if (one && !list.length) return say(d, !owing.some((x) => x.party.id === one.id) ? L(c, `${one.name} owes you nothing.`, `${one.name} hana deni.`) : open.has(one.id) ? L(c, `A reminder to ${one.name} is already waiting in Messages.`, `Ukumbusho wa ${one.name} tayari unasubiri kwenye Ujumbe.`) : L(c, `${one.name} has no phone number. Add it under Customers.`, `${one.name} hana nambari ya simu. Iongeze kwenye Wateja.`), { json: { drafted: 0 } });
+    return say(n, one ? L(c, `The reminder to ${one.name} is ready. Read and send it in Messages.`, `Ukumbusho wa ${one.name} uko tayari. Usome na uutume kwenye Ujumbe.`)
+      : list.length ? L(c, `${plural(list.length, 'reminder')} ${list.length === 1 ? 'is' : 'are'} ready. Read and send ${list.length === 1 ? 'it' : 'each one'} in Messages.`, list.length === 1 ? 'Ukumbusho 1 uko tayari. Usome na uutume kwenye Ujumbe.' : `Vikumbusho ${num(list.length)} viko tayari. Soma na utume kila kimoja kwenye Ujumbe.`)
+        : L(c, 'There is nobody to remind.', 'Hakuna wa kukumbusha.'), { json: { drafted: list.length } });
   } },
   supplier_balance: { about: 'What the owner owes a supplier, or all of them.', who: OWNER, schema: { supplier: name.optional() }, run: (d, a, c) => {
     const bal = supplierBalances(d.supplier_ledger);
@@ -350,7 +369,7 @@ export const TOOLS: Record<string, Tool> = {
   } },
   record_expense: { about: 'Record an expense.', who: OWNER, schema: { category: z.enum(['transport', 'market_fee', 'stall_rent', 'bags_cups', 'water', 'ice', 'knives_boards', 'wages', 'licence', 'scale', 'phone', 'other']), amount_kes: amount, note: z.string().max(300).optional() }, run: (d, a, c) => {
     if (big(c, a.amount_kes)) return confirm(d, L(c, `Record an expense of ${kes(a.amount_kes)}?`, `Niandike matumizi ya ${kes(a.amount_kes)}?`));
-    return say(E.recordExpense(d, c.actor, { category: a.category, amount_kes: a.amount_kes, description: a.note }), L(c, `Recorded: ${a.category.replace(/_/g, ' ')}, ${kes(a.amount_kes)}.`, `Nimeandika matumizi: ${SPENT[a.category as keyof typeof SPENT]}, ${kes(a.amount_kes)}.`));
+    return say(E.recordExpense(d, c.actor, { category: a.category, amount_kes: a.amount_kes, description: a.note }), L(c, `Recorded: ${SPENT[a.category as ExpenseCategory][0]}, ${kes(a.amount_kes)}.`, `Nimeandika matumizi: ${SPENT[a.category as ExpenseCategory][1]}, ${kes(a.amount_kes)}.`));
   } },
   get_report: { about: 'Sales, costs and profit for a period.', who: OWNER, schema: { period: PERIOD }, run: (d, a, c) => {
     const { from, to } = periodDays(a.period, today(d, c));
@@ -426,6 +445,14 @@ export const toolsFor = (role: 'owner' | 'seller' | 'delivery'): string[] => Obj
 
 /** What a person must be allowed to do before a tool reads for them. The tools that write are checked in the engine. */
 const READS: Record<string, Action[]> = { get_today: ['see_money'], get_summary: ['see_money'], get_stock: ['stock'], get_sell_today: ['stock', 'sell'], buying_plan: ['buy'], list_orders: ['orders', 'orders_own'], find_customer: ['customers', 'debt_record', 'debt_pay'] };
+/** What a call still lacks, asked in a few words. */
+const missing = (c: ToolCtx, field: string): string => {
+  if (field === 'customer') return L(c, 'Which customer?', 'Mteja gani?');
+  if (field === 'supplier') return L(c, 'Which supplier?', 'Msambazaji gani?');
+  if (field === 'product' || field === 'item') return L(c, 'Which fruit?', 'Tunda gani?');
+  if (field === 'amount_kes' || field === 'price_kes') return L(c, 'How many shillings?', 'Shilingi ngapi?');
+  return L(c, 'I need a little more. What exactly?', 'Naomba maelezo zaidi kidogo. Nini hasa?');
+};
 /** Run one tool: validates, checks the role, and never throws. `ok` is false when nothing was written. */
 export function runTool(d: FruitData, tool: string, args: unknown, c: ToolCtx): ToolResult {
   const t = Object.prototype.hasOwnProperty.call(TOOLS, tool) ? TOOLS[tool] : undefined;
@@ -433,7 +460,7 @@ export function runTool(d: FruitData, tool: string, args: unknown, c: ToolCtx): 
   if (!t.who.includes(c.actor.role)) return { ok: false, data: d, text: L(c, 'Only the owner can see that.', 'Hiyo ni ya mwenye biashara tu.') };
   if (READS[tool] && !READS[tool].some((x) => canUser({ role: c.actor.role, permissions: c.actor.permissions ?? {}, active: true }, x))) return { ok: false, data: d, text: L(c, 'Only the owner can see that.', 'Hiyo ni ya mwenye biashara tu.') };
   const parsed = z.object(t.schema).safeParse(args ?? {});
-  if (!parsed.success) return { ok: false, data: d, ask: true, text: L(c, 'I need a little more. What exactly?', 'Naomba maelezo zaidi kidogo. Nini hasa?'), json: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) };
+  if (!parsed.success) return { ok: false, data: d, ask: true, text: missing(c, String(parsed.error.issues[0]?.path[0] ?? '')), json: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) };
   try {
     // One moment for every row of this action, so an undo takes all of it back.
     return t.run(d, parsed.data, { ...c, actor: { ...c.actor, now: c.now.toISOString() } });
