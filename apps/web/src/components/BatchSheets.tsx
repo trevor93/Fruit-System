@@ -1,7 +1,7 @@
 // What can be done with a batch or a cup, from Today and from Stock: mark down, make cups.
 import { useMemo, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { biz, kes, makeCups, markDown, onHand, productOnHand, units, type Batch, type MarkdownAdvice, type PriceItem } from '@fruit/shared';
+import { biz, cupFruit, kes, makeCups, markDown, onHand, productOnHand, unitPriceMilli, units, type Batch, type MarkdownAdvice, type PriceItem } from '@fruit/shared';
 import { useApp, useDay } from '@/lib/store';
 import { pick, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
@@ -15,12 +15,14 @@ export function MarkdownSheet({ batch, advice, onClose }: { batch: Batch | null;
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const p = data.products.find((x) => x.id === batch?.product_id);
-  const item = data.price_items.find((i) => i.product_id === p?.id && i.active && (i.kind === 'heap' || i.kind === 'weight')) ?? data.price_items.find((i) => i.product_id === p?.id && i.active);
+  // The price is said the way it is counted: a heap or a piece, or a kilo of fruit kept by weight.
+  const items = data.price_items.filter((i) => i.product_id === p?.id && i.active);
+  const item = items.find((i) => i.kind === (p?.stock_unit === 'gram' ? 'weight' : 'heap'));
   const [qty, setQty] = useState<number | null>(null);
   const [price, setPrice] = useState<string | null>(null);
   if (!batch || !p) return null;
-  const q = qty ?? item?.qty ?? 1;
-  const unit = advice?.unit_milli ?? (item ? (item.price_kes * 1000 * (1 - biz(data).settings.markdown_step_pct / 100)) / item.qty : 0);
+  const q = qty ?? item?.qty ?? (p.stock_unit === 'gram' ? 1000 : 1);
+  const unit = advice?.unit_milli ?? (unitPriceMilli(data, p.id) ?? 0) * (1 - biz(data).settings.markdown_step_pct / 100);
   const value = price ?? String(nice((unit * q) / 1000));
   const cost = batch.unit_cost_kes_milli ? (batch.unit_cost_kes_milli * q) / 1000 : null;
   const below = cost !== null && numOf(value) < Math.floor(cost);
@@ -51,7 +53,8 @@ export function CupsSheet({ open, onClose }: { open: boolean; onClose: () => voi
   const [id, setId] = useState<string | null>(null);
   const [n, setN] = useState('');
   const item = items.find((i) => i.id === id) ?? (items.length === 1 ? items[0] : undefined);
-  const recipe = data.recipes.find((r) => r.price_item_id === item?.id);
+  const day = useDay();
+  const fruit = item && numOf(n) > 0 ? cupFruit(data, item, numOf(n), day) : [];
   const close = () => { setN(''); setId(null); onClose(); };
   const name = (i: PriceItem) => pick(lang, data.products.find((p) => p.id === i.product_id)) || i.label;
   return (
@@ -60,7 +63,7 @@ export function CupsSheet({ open, onClose }: { open: boolean; onClose: () => voi
         <div className="grid gap-4">
           <Field label={t.which_cup} group><Chips label={t.which_cup} value={item?.id ?? null} onChange={setId} options={items.map((i) => ({ value: i.id, label: name(i) }))} /></Field>
           {biz(data).settings.food_prompts && <p className="rounded-xl bg-sunk p-3 text-s14">{t.food_prompt}</p>}
-          <Figure value={n} unit={t.cups_unit} hint={recipe && numOf(n) > 0 ? t.uses(recipe.lines.map((l) => { const p = data.products.find((x) => x.id === l.product_id); return `${pick(lang, p)} ${p?.stock_unit === 'gram' ? units(l.qty * numOf(n), 'gram') : Math.ceil(l.qty * numOf(n))}`; }).join(', ')) : undefined} />
+          <Figure value={n} unit={t.cups_unit} hint={fruit.some((l) => l.qty) ? t.uses(fruit.filter((l) => l.qty).map((l) => { const p = data.products.find((x) => x.id === l.product_id); return `${pick(lang, p)} ${units(l.qty, p?.stock_unit ?? 'piece')}`; }).join(', ')) : undefined} />
           <Keypad value={n} onChange={setN} max={4} />
         </div>
       )}

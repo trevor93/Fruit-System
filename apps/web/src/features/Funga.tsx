@@ -27,7 +27,7 @@ export function Funga() {
   // Every day the five fruits worth most; the rest once a week from Stock (7.5).
   const rows = useMemo(() => (can('count') ? countable(data).slice(0, 5) : []), [day]);
   // Chosen once: closing throws the last cups away, and the steps must not shift under the person's feet.
-  const [steps] = useState<Step[]>(() => [...(rows.length ? ['count' as const] : []), ...(cups.length && can('cups') ? ['cups' as const] : []), 'cash', 'done']);
+  const [steps] = useState<Step[]>(() => [...(rows.length ? ['count' as const] : []), ...(cups.length && can('cups') && can('spoil') ? ['cups' as const] : []), 'cash', 'done']);
   const [n, setN] = useState(0);
   const step = steps[n]!;
   const mine = data.cash_sessions.filter((c) => c.staff_id === user.id && c.status === 'closed');

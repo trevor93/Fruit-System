@@ -3,7 +3,7 @@
 // purchase, first sale) is a short list on Today. On the live site the phone first joins with Naim's one-time code.
 import { useState } from 'react';
 import { Check, ChevronLeft } from 'lucide-react';
-import { CATALOGUE, emptyData, startBook, type BrandKey, type Business, type ItemKind, type StartPrice } from '@fruit/shared';
+import { CATALOGUE, emptyData, startBook, wordsOf, WriteError, type BrandKey, type Business, type ItemKind, type StartPrice } from '@fruit/shared';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
@@ -71,7 +71,7 @@ export function Onboarding() {
       useApp.setState({ phase: 'ready' });
       s.signIn(me.id);
       if (LIVE) void import('@/lib/sync').then((m) => m.startSync());
-    } finally { setBusy(false); }
+    } catch (e) { toast(e instanceof WriteError ? wordsOf(e, lang) : t.try_again, 'err'); } finally { setBusy(false); }
   };
   const chosen = Object.keys(fruit);
   const priced = chosen.length > 0 && chosen.every((k) => fruit[k]!.some((p) => p.price_kes > 0));

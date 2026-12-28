@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { Banknote, Check, Clock, HandCoins, Minus, Split as SplitIcon, Undo2, X } from 'lucide-react';
 import {
-  balances, canUndo, creditCheck, freshness, hhmm, kes, lifeLeft, liveSales, openBatches, priceLine, productOnHand, recordSale, sum, voidSale, weight,
+  balances, canUndo, creditCheck, freshness, hhmm, kes, lifeLeft, lineName, lineText, liveSales, lowered, num, openBatches, priceLine, productOnHand, recordSale, sum, voidSale, weight,
   type Batch, type PayMethod, type PriceItem, type Product, type Sale, type SaleItem,
 } from '@fruit/shared';
 import { useApp, useDay, useUser } from '@/lib/store';
@@ -47,10 +47,10 @@ export function Uza() {
     const normal: Tile[] = [];
     for (const { item, product } of live) {
       const open = product ? openBatches(data, product.id, item.grade) : [];
-      const marked = open.filter((x) => x.markdown_unit_kes_milli);
-      const first = open.find((x) => !x.markdown_unit_kes_milli) ?? null;
-      normal.push({ key: item.id, item, product, batch: first ?? marked[0] ?? null, price: item.price_kes, down: false, left: product ? productOnHand(data, product.id) : null });
-      if (marked[0] && item.kind !== 'piece') down.push({ key: `${item.id}:${marked[0].id}`, item, product, batch: marked[0], price: priceLine(data, { price_item_id: item.id, batch_id: marked[0].id }).unit_price_kes, down: true, left: null });
+      const low = lowered(data, item);
+      if (low) down.push({ key: `${item.id}:${low.batch.id}`, item, product, batch: low.batch, price: low.price, down: true, left: null });
+      // Nothing left at the full price: only the lower one is offered.
+      if (!low?.all) normal.push({ key: item.id, item, product, batch: open.find((x) => !x.markdown_unit_kes_milli) ?? open[0] ?? null, price: item.price_kes, down: false, left: product ? productOnHand(data, product.id) : null });
     }
     // What sells most this week comes first, sold-out items last.
     const week = new Map<string, number>();
@@ -111,11 +111,11 @@ export function Uza() {
                 <span className="flex w-full flex-1 flex-col px-3 pb-3">
                   <span className="block truncate text-s16 font-semibold leading-5">{x.product ? pick(lang, x.product) : x.item.label}</span>
                   <span className="block truncate text-s14 text-dim">{x.item.kind === 'weight' ? t.per_kilo.trim() : kindLabel(t, x.item.kind, x.item.qty)}</span>
-                  <span className={cx('narrow mt-1 block text-s28 font-extrabold leading-8', out && !inBasket && 'text-dim')}><span className="mr-1 text-s14 font-medium text-dim">KSh</span>{x.price}</span>
+                  <span className={cx('narrow mt-1 block text-s28 font-extrabold leading-8', out && !inBasket && 'text-dim')}><span className="mr-1 text-s14 font-medium text-dim">KSh</span>{num(x.price)}</span>
                   <Ribbon batch={x.batch} today={day} life={(x.product?.life_days ?? 1) || life || 1} className="mt-2.5" />
                 </span>
               </button>
-              {inBasket && <button aria-label={t.take_one(x.item.label)} onClick={() => put(x, x.item.kind === 'weight' ? 0 : (inBasket.qty ?? 1) - 1)} className="press absolute left-1 top-1 grid h-12 w-12 place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full border border-edge bg-surface">{x.item.kind === 'weight' ? <X size={18} /> : <Minus size={18} />}</span></button>}
+              {inBasket && <button aria-label={t.take_one(tileName(t, x, lang))} onClick={() => put(x, x.item.kind === 'weight' ? 0 : (inBasket.qty ?? 1) - 1)} className="press absolute left-1 top-1 grid h-12 w-12 place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full border border-edge bg-surface">{x.item.kind === 'weight' ? <X size={18} /> : <Minus size={18} />}</span></button>}
             </div>
           );
         })}
@@ -128,7 +128,7 @@ export function Uza() {
             {last.map((s) => (
               <div key={s.id} className="flex min-h-[64px] items-center gap-3 py-2">
                 {s.mpesa_status === 'pending' ? <span className="nm-disc nm-tone-warning h-10 w-10"><Clock size={19} /></span> : s.method === 'mpesa' ? <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white"><MpesaIcon className="h-6 w-6" /></span> : <span className="nm-disc nm-tone-success h-10 w-10"><Check size={19} strokeWidth={2.6} /></span>}
-                <span className="min-w-0 flex-1"><span className="narrow block text-s20 font-bold">{kes(s.amount_kes)}</span><span className="block truncate text-s14 text-dim">{hhmm(s.created_at)} · {data.sale_lines.filter((l) => l.sale_id === s.id).map((l) => (l.qty_items > 1 ? `${l.qty_items} × ` : '') + l.label).join(', ')}</span></span>
+                <span className="min-w-0 flex-1"><span className="narrow block text-s20 font-bold">{kes(s.amount_kes)}</span><span className="block truncate text-s14 text-dim">{hhmm(s.created_at)} · {data.sale_lines.filter((l) => l.sale_id === s.id).map((l) => (l.qty_items > 1 ? lineText : lineName)(data, l, lang)).join(', ')}</span></span>
                 {user && canUndo(user.role, s.staff_id, user.id, s.created_at, now) && <button onClick={() => (user.role === 'owner' && now - Date.parse(s.created_at) > 120_000 ? setVoiding(s) : act((d, a) => voidSale(d, a, s.id, 'undo'), t.undone))} aria-label={t.undo_sale(kes(s.amount_kes))} className="press grid h-12 w-12 shrink-0 place-items-center rounded-full border border-rule"><Undo2 size={20} /></button>}
               </div>
             ))}
@@ -204,15 +204,16 @@ function PaySheet({ open, method, total, onClose, onSave }: { open: boolean; met
   const [over, setOver] = useState<string | null>(null);
   const credit = method === 'credit' ? total : Math.max(0, total - numOf(cash) - numOf(mpesa));
   const needs = credit > 0;
+  const reset = () => { setCustomer(null); setCash(''); setMpesa(''); setOver(null); };
   const submit = () => {
     // Over the customer's limit is a warning the seller answers, not a wall (7.8).
     const c = needs ? data.customers.find((x) => x.id === customer) : undefined;
     const r = c && creditCheck(balances(data.credit_ledger).get(c.id) ?? 0, credit, c.credit_limit_kes);
     if (c && r && !r.ok && !over) { setOver(t.over_limit(c.name, kes(r.over))); return; }
-    if (onSave({ method, customer_id: needs ? customer : null, allowOverLimit: !!over, ...(method === 'split' ? { split: { cash: numOf(cash), mpesa: numOf(mpesa), credit } } : {}) })) { setCustomer(null); setCash(''); setMpesa(''); setOver(null); }
+    if (onSave({ method, customer_id: needs ? customer : null, allowOverLimit: !!over, ...(method === 'split' ? { split: { cash: numOf(cash), mpesa: numOf(mpesa), credit } } : {}) })) reset();
   };
   return (
-    <Sheet open={open} onClose={() => { setOver(null); onClose(); }} title={`${method === 'credit' ? t.sell_on_credit : t.split_title} · ${kes(total)}`} footer={
+    <Sheet open={open} onClose={() => { reset(); onClose(); }} title={`${method === 'credit' ? t.sell_on_credit : t.split_title} · ${kes(total)}`} footer={
       <>{over && <p className="mb-2 text-s16 font-bold text-ripe" role="alert">{over}</p>}<Btn big className="w-full" disabled={(needs && !customer) || numOf(cash) + numOf(mpesa) > total} onClick={submit}>{over ? t.sell_anyway : t.record}</Btn></>}>
       <div className="grid gap-4">
         {method === 'split' && (

@@ -2,7 +2,7 @@
 // live site it talks to /api/shop and /api/orders; before that it works on this phone's own book.
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Clock, MapPin, Minus, Plus } from 'lucide-react';
-import { addDays, businessDay, kes, orderView, placeOrder, shopInfo, sum, waLink, wordsOf, type OrderView, type Shop } from '@fruit/shared';
+import { addDays, businessDay, kes, orderView, placeOrder, shopInfo, sum, waLink, windowsLeft, wordsOf, type Window, type OrderView, type Shop } from '@fruit/shared';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
@@ -26,7 +26,11 @@ export function OrderPage() {
   const [gone, setGone] = useState(false);
   const [n, setN] = useState<Record<string, number>>({});
   const [f, setF] = useState({ name: '', phone: '', landmark: '', note: '', window: 'asubuhi', zone: '', pin: '' });
-  const [day, setDay] = useState(businessDay(new Date()));
+  // In the evening the first day to order for is tomorrow.
+  const now = new Date();
+  const today = businessDay(now);
+  const first = windowsLeft(today, now).length ? today : addDays(today, 1);
+  const [day, setDay] = useState(first);
   const [pickup, setPickup] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -44,7 +48,7 @@ export function OrderPage() {
     const read = async () => {
       let o: OrderView | null = null;
       if (LIVE) { const r = await fetch(`/api/orders?slug=${encodeURIComponent(slug)}&code=${done.code}&phone=${encodeURIComponent(done.phone)}`).catch(() => null); if (r?.ok) o = (await r.json()) as OrderView; }
-      else { const x = useApp.getState().data.orders.find((y) => y.code === done.code); if (x) o = orderView(x); }
+      else { const x = useApp.getState().data.orders.find((y) => y.code === done.code); if (x) o = orderView(useApp.getState().data, x); }
       if (o && o.status !== done.status) setDone({ ...o, phone: done.phone });
     };
     void read();
@@ -59,12 +63,13 @@ export function OrderPage() {
   const fee = pickup ? 0 : shop.zones[f.zone] ?? 0;
   const total = sum(items, (i) => (shop.items.find((x) => x.id === i.id)?.price_kes ?? 0) * i.qty) + fee;
   const zones = Object.keys(shop.zones);
-  const today = businessDay(new Date());
+  const left = windowsLeft(day, now);
+  const when: string = left.includes(f.window as Window) ? f.window : left[0] ?? 'asubuhi';
   const send = async () => {
     setError('');
     setBusy(true);
     try {
-      const o = { ...f, items, day, pickup };
+      const o = { ...f, window: when, items, day, pickup };
       if (LIVE) {
         const r = await fetch('/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ slug, ...o }) });
         const x = (await r.json().catch(() => ({}))) as OrderView & { error?: string };
@@ -74,7 +79,7 @@ export function OrderPage() {
         const s = useApp.getState();
         const r = placeOrder(s.data, o);
         s.commit(r.data);
-        setDone({ ...orderView(r.order), phone: f.phone });
+        setDone({ ...orderView(r.data, r.order), phone: f.phone });
       }
       window.scrollTo(0, 0);
     } catch (e) { setError(e instanceof Error ? (e.message === 'Failed to fetch' ? t.no_network : wordsOf(e, lang)) : t.try_again); } finally { setBusy(false); }
@@ -104,7 +109,7 @@ export function OrderPage() {
           {done.status === 'cancelled' ? <Pill tone="rot" className="justify-self-start">{t.st_cancelled}</Pill>
             : <Suspense fallback={<div className="h-64 rounded-stage bg-surface" />}><RouteTrack progress={ROAD[done.status] ?? 0} from={t.order_from} to={t.order_to} state={done.status === 'on_the_way' ? t.order_on_way : done.status === 'new' ? t.order_received : t[`st_${done.status}`]} /></Suspense>}
           <Card>
-            <ul className="grid gap-2">{done.items.map((i) => <li key={i.label} className="flex justify-between gap-3 text-s16"><span>{i.label}</span><span className="num text-dim">× {i.qty}</span></li>)}</ul>
+            <ul className="grid gap-2">{done.items.map((i) => <li key={i.label + i.qty} className="text-s16">{(lang === 'sw' ? i.sw : i.en) ?? `${i.qty} × ${i.label}`}</li>)}</ul>
             <div className="mt-3 flex items-baseline justify-between border-t border-line pt-3"><span className="text-s16 text-dim">{t.total}</span><span className="narrow text-s28 font-extrabold">{kes(done.total_kes)}</span></div>
             <p className="mt-2 text-s14 text-dim">{t.order_pay_how}</p>
           </Card>
@@ -133,7 +138,7 @@ export function OrderPage() {
             <div className="mt-6 grid gap-4">
               <Segmented label={t.how_gets} value={pickup ? 'pickup' : 'delivery'} onChange={(v) => setPickup(v === 'pickup')} options={[{ value: 'pickup', label: t.pickup }, { value: 'delivery', label: t.delivery }]} />
               {!pickup && <>{!!zones.length && <Field label={t.zone} group><Chips label={t.zone} value={f.zone || null} onChange={(zone) => setF({ ...f, zone })} options={zones.map((z) => ({ value: z, label: `${z} · ${kes(shop.zones[z] ?? 0)}` }))} /></Field>}<Field label={t.landmark}><input className={inputCls} value={f.landmark} onChange={(e) => setF({ ...f, landmark: e.target.value })} /></Field><Btn tone="plain" onClick={locate}><MapPin size={18} />{f.pin ? t.location_added : t.add_location}</Btn></>}
-              <div className="grid grid-cols-2 gap-3"><Field label={t.when}><input type="date" className={inputCls} min={today} max={addDays(today, 30)} value={day} onChange={(e) => setDay(e.target.value || today)} /></Field><Field label={t.time}><select className={inputCls} value={f.window} onChange={(e) => setF({ ...f, window: e.target.value })}>{(['asubuhi', 'mchana', 'jioni'] as const).map((w) => <option key={w} value={w}>{t[`w_${w}`]}</option>)}</select></Field></div>
+              <div className="grid grid-cols-2 gap-3"><Field label={t.when}><input type="date" className={inputCls} min={first} max={addDays(today, 30)} value={day} onChange={(e) => setDay(e.target.value || first)} /></Field><Field label={t.time}><select className={inputCls} value={when} onChange={(e) => setF({ ...f, window: e.target.value })}>{left.map((w) => <option key={w} value={w}>{t[`w_${w}`]}</option>)}</select></Field></div>
               <Field label={t.your_name}><input autoComplete="name" className={inputCls} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
               <Field label={t.your_phone}><input type="tel" autoComplete="tel" className={inputCls} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
               <Field label={t.note}><input className={inputCls} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
@@ -141,7 +146,7 @@ export function OrderPage() {
             </div>
           )}
           <p className="mt-6 text-s14 text-dim">{t.order_privacy}</p>
-          {!!items.length && <div className="sheet-in fixed inset-x-0 bottom-0 z-20 rounded-t-sheet border-t border-rule bg-[var(--surface-2)] px-4 pb-safe pt-3 shadow-3"><div className="mx-auto max-w-[488px] pb-3"><Btn big className="w-full" disabled={busy || f.name.trim().length < 2 || f.phone.trim().length < 9 || (!pickup && !f.landmark.trim() && !f.pin)} onClick={() => void send()}>{busy ? t.wait : `${t.send_order} · ${kes(total)}`}</Btn></div></div>}
+          {!!items.length && <div className="sheet-in fixed inset-x-0 bottom-0 z-20 rounded-t-sheet border-t border-rule bg-[var(--surface-2)] px-4 pb-safe pt-3 shadow-3"><div className="mx-auto max-w-[488px] pb-3"><Btn big className="w-full" disabled={busy || f.name.trim().length < 2 || f.phone.trim().length < 9 || (!pickup && ((!f.landmark.trim() && !f.pin) || (!!zones.length && !f.zone)))} onClick={() => void send()}>{busy ? t.wait : `${t.send_order} · ${kes(total)}`}</Btn></div></div>}
         </>
       )}
     </div>

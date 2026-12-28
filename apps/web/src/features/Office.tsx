@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { Banknote, Building2, Bus, Camera, Droplets, HardHat, IdCard, Package, Phone, Plus, Scale, ShieldCheck, Slice, Snowflake, Trash2, Wallet, type LucideIcon } from 'lucide-react';
 import {
-  COMPLIANCE_NAMES, creditors, DEFAULT_INTERVALS, deleteExpense, dueList, hhmm, kes, markCompliance, markRead, paySupplier, periodDays, recordExpense, report, saveCompliance, saveSupplier, sum, supplierBalances, ymd,
+  COMPLIANCE_NAMES, creditors, DEFAULT_INTERVALS, deleteExpense, dueList, hhmm, kes, markCompliance, markRead, paySupplier, recordExpense, report, saveCompliance, saveSupplier, sum, supplierBalances, telLink, ymd,
   addDays, type ComplianceItem, type ComplianceKind, type ExpenseCategory, type PayMethod, type Supplier, type SupplierKind, type Table,
 } from '@fruit/shared';
 import { useApp, useDay, useUser } from '@/lib/store';
@@ -37,7 +37,7 @@ export function Wasambazaji() {
       )}
       {s && !pay && !edit && (
         <Sheet open onClose={() => setOpen(null)} title={s.name} footer={<div className="grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => setEdit(s)}>{t.edit}</Btn><Btn disabled={(bal.get(s.id) ?? 0) <= 0} onClick={() => setPay(s)}>{t.pay}</Btn></div>}>
-          <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.you_owe_short}</p><p className={cx('narrow text-s40 font-extrabold', (bal.get(s.id) ?? 0) > 0 && 'text-rot')}>{kes(bal.get(s.id) ?? 0)}</p></div>{s.phone && <a href={`tel:+${s.phone}`} aria-label={t.call(s.name)} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Phone size={20} /></a>}</div>
+          <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.you_owe_short}</p><p className={cx('narrow text-s40 font-extrabold', (bal.get(s.id) ?? 0) > 0 && 'text-rot')}>{kes(bal.get(s.id) ?? 0)}</p></div>{s.phone && <a href={telLink(s.phone)} aria-label={t.call(s.name)} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface"><Phone size={20} /></a>}</div>
           {s.notes && <p className="text-s14 text-dim">{s.notes}</p>}
           {!!row?.prices.length && <><H2>{t.price_history}</H2><List className="!px-0 border-x-0 rounded-none bg-transparent">{row.prices.slice(-10).reverse().map((p, i) => { const q = data.products.find((x) => x.id === p.product_id); return <Row key={i} title={pick(lang, q)} sub={dayText(lang, ymd(p.at))} value={q?.stock_unit === 'gram' ? t.cost_kilo(kes(p.unit_milli)) : t.cost_each((p.unit_milli / 1000).toFixed(1))} />; })}</List></>}
           {row && <p className="mt-3 text-s16">{t.supplier_60(kes(row.bought_kes), Math.round(row.spoil_pct))}{row.estimate_pct !== null ? ` ${t.supplier_est(Math.round(row.estimate_pct))}` : ''}</p>}
@@ -88,8 +88,8 @@ export function Matumizi() {
   const [note, setNote] = useState('');
   const [from, setFrom] = useState<'cash_box' | 'mpesa' | 'owner'>('cash_box');
   const [open, setOpen] = useState<string | null>(null);
-  const month = periodDays('month', day);
-  const rows = data.expenses.filter((e) => !e.deleted_at && e.incurred_on >= month.from).slice().reverse();
+  const month = `${day.slice(0, 7)}-01`;
+  const rows = data.expenses.filter((e) => !e.deleted_at && e.incurred_on >= month).slice().reverse();
   const by = CATS.map(([c]) => ({ c, n: sum(rows.filter((e) => e.category === c), (e) => e.amount_kes) })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
   const e = data.expenses.find((x) => x.id === open);
   return (

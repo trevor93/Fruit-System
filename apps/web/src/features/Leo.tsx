@@ -79,7 +79,7 @@ export function Leo() {
 
   return (
     <Page title={`${hello}, ${user?.name.split(' ')[0] ?? ''}`} sub={new Date(`${day}T12:00:00+03:00`).toLocaleDateString(lang === 'sw' ? 'sw-KE' : 'en-KE', { weekday: 'long', day: 'numeric', month: 'long' })}>
-      <Lamp label={t.sold_today} value={total} testId="today-total" right={hours.length > 0 && (
+      {can('see_money') && <Lamp label={t.sold_today} value={total} testId="today-total" right={hours.length > 0 && (
         <div className="flex h-14 shrink-0 items-end gap-[3px] pb-1" aria-hidden>{hours.map((x, i) => <i key={x.h} className={cx('grow block w-[5px] rounded-full bg-orange', x.h !== hour && 'opacity-50')} style={{ height: `${Math.max(8, (x.v / top) * 100)}%`, animationDelay: `${i * 25}ms` }} />)}</div>)}>
         {total === 0 ? <p className="mt-2 text-s16 text-dim">{t.no_sales_yet}</p> : before > 0 && (
           <p className="mt-2 flex items-start gap-1.5 text-s14 font-medium [&>svg]:mt-0.5 [&>svg]:shrink-0">{total === before ? null : total > before ? <ArrowUp size={16} strokeWidth={2.6} className="text-leaf" /> : <ArrowDown size={16} strokeWidth={2.6} className="text-ripe" />}{total === before ? t.same_as_last(lastWeek) : total > before ? t.more_than_last(kes(total - before), lastWeek) : t.less_than_last(kes(before - total), lastWeek)}</p>
@@ -88,7 +88,7 @@ export function Leo() {
         <dl className="mt-3 grid grid-cols-3 gap-2">
           {parts.map((p) => <div key={p.k}><dt className="flex items-center gap-1.5 text-s14 text-dim">{p.icon ?? <i className="h-2.5 w-2.5 rounded-full" style={{ background: p.c }} />}{p.k}</dt><dd className="narrow text-s20 font-extrabold">{num(p.v)}</dd></div>)}
         </dl>
-      </Lamp>
+      </Lamp>}
 
       <div className="mt-4 grid grid-cols-4 gap-2">
         {([['uza', t.qa_sell, ShoppingBasket, can('sell')], ['nunua', t.nunua, Store, can('buy')], ['upotevu', t.upotevu, Trash2, can('spoil')], ['funga', t.close_short, LockIcon, can('close_own')]] as const).filter((x) => x[3]).map(([s, label, I], i) => (

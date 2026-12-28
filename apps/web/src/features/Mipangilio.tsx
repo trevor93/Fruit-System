@@ -149,7 +149,7 @@ function BizSheet({ part, onClose }: { part: Part; onClose: () => void }) {
           <>
             <Card><div className="flex items-center justify-between gap-3"><p className="wide text-s20 font-bold capitalize">{b.plan}</p><Pill tone={b.plan_state === 'active' ? 'leaf' : 'ripe'}>{t[`ps_${b.plan_state}`]}</Pill></div><p className="narrow mt-1 text-s28 font-extrabold">{kes(PLANS[b.plan][b.plan_rhythm])}<span className="text-s14 font-semibold text-dim"> {t[`rh_${b.plan_rhythm}`]}</span></p><p className="mt-2 text-s16">{t.actions_used(used, PLANS[b.plan].actions)}</p></Card>
             <p className="text-s16 text-dim">{t.plan_change}</p>
-            <Btn tone="plain" onClick={() => { for (const x of exportAll(data)) void saveFile(`${b.slug}-${x.name}`, x.csv); toast(t.exported); }}><Download size={18} />{t.export_all}</Btn>
+            <Btn tone="plain" onClick={() => { void saveFile(`${b.slug}.json`, JSON.stringify(data, null, 1), 'application/json'); for (const x of exportAll(data)) void saveFile(`${b.slug}-${x.name}`, x.csv); toast(t.exported); }}><Download size={18} />{t.export_all}</Btn>
           </>
         )}
       </div>
@@ -212,7 +212,7 @@ function ProductForm({ p, onClose }: { p: Product; onClose: () => void }) {
       const keep = new Set(items.map((i) => i.id));
       for (const old of d.price_items.filter((i) => i.product_id === p.id && i.active && !keep.has(i.id))) d = savePriceItem(d, a, { id: old.id, active: false }).data;
       for (const i of items) {
-        const r = savePriceItem(d, a, { ...i, product_id: p.id, label: i.id && i.label ? (i.kind === 'heap' ? label(i) : i.label) : label(i), price_kes: i.price_kes ?? 0, active: true });
+        const r = savePriceItem(d, a, { ...i, product_id: p.id, label: label(i), price_kes: i.price_kes ?? 0, active: true });
         d = r.data;
         if (made) d = saveRecipe(d, a, r.id, Object.entries(recipe).map(([product_id, q]) => ({ product_id, qty: Number(q) || 0 })));
       }
@@ -241,6 +241,7 @@ function ProductForm({ p, onClose }: { p: Product; onClose: () => void }) {
         {!made && (
           <>
             <div className="grid grid-cols-2 gap-3"><Field label={t.days_to_ripen}><input className={cx(inputCls, 'num')} inputMode="numeric" value={String(f.ripen_days_max)} onChange={(e) => setF({ ...f, ripen_days_max: numOf(e.target.value), ripen_days_min: Math.min(f.ripen_days_min, numOf(e.target.value)) })} /></Field><Field label={t.days_it_lasts}><input className={cx(inputCls, 'num')} inputMode="numeric" value={String(f.life_days)} onChange={(e) => setF({ ...f, life_days: numOf(e.target.value) })} /></Field></div>
+            {f.stock_unit === 'piece' && items.some((i) => i.kind === 'weight') && <Field label={t.one_weighs} hint={t.one_weighs_h}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="150" value={f.grams_per_piece_hint ?? ''} onChange={(e) => setF({ ...f, grams_per_piece_hint: numOf(e.target.value) || null })} /></Field>}
             {f.stock_unit === 'piece' && <Field label={t.usual_crate} hint={t.usual_crate_h}><input className={cx(inputCls, 'num')} inputMode="numeric" value={f.pieces_per_crate_hint ?? ''} onChange={(e) => setF({ ...f, pieces_per_crate_hint: numOf(e.target.value) || null })} /></Field>}
           </>
         )}

@@ -1,7 +1,7 @@
 // M-Pesa (section 8 item 11): payments with no owner yet and what each most likely is, paste an SMS, ask a customer to pay.
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ClipboardPaste, SmartphoneNfc } from 'lucide-react';
-import { applyMatch, balances, hhmm, ignoreTxn, isUnpaid, kes, normalizePhone, parseMpesaSms, pendingMpesa, receiveMpesa, suggest, sum, ymd, type Match, type MpesaTxn } from '@fruit/shared';
+import { applyMatch, balances, businessDay, hhmm, ignoreTxn, isUnpaid, kes, liveSales, normalizePhone, parseMpesaSms, pendingMpesa, receiveMpesa, suggest, sum, ymd, type Match, type MpesaTxn } from '@fruit/shared';
 import { useApp, useDay } from '@/lib/store';
 import { useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
@@ -22,7 +22,7 @@ export function Mpesa() {
   const [busy, setBusy] = useState(false);
   const open = data.mpesa_txns.filter((x) => x.status === 'unmatched' || x.status === 'suspicious').slice().reverse();
   const pending = useMemo(() => pendingMpesa(data, now), [data, now]);
-  const today = data.mpesa_txns.filter((x) => ymd(x.tx_time) === day && x.status !== 'suspicious');
+  const today = data.mpesa_txns.filter((x) => businessDay(x.tx_time, data.businesses[0]?.business_day_start) === day && x.status !== 'suspicious');
   const what = (m: Match): string => m.type === 'order' ? `${t.order} ${data.orders.find((o) => o.id === m.id)?.code ?? ''}` : m.type === 'debt' ? t.debt_of(data.customers.find((c) => c.id === m.id)?.name ?? '') : m.type === 'sale' ? t.sale_at(hhmm(data.sales.find((s) => s.id === m.id)?.created_at ?? new Date().toISOString())) : t.no_guess;
   const readSms = () => {
     // Several messages can be pasted at once, one after another.
@@ -75,7 +75,7 @@ function PickSheet({ x, onClose }: { x: MpesaTxn; onClose: () => void }) {
   const use = (m: Match) => { if (act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok, true)) onClose(); };
   const orders = data.orders.filter(isUnpaid).slice(-15).reverse();
   const people = data.customers.filter((c) => (bal.get(c.id) ?? 0) > 0);
-  const sales = data.sales.filter((s) => s.mpesa_status === 'pending' && s.status === 'complete').slice(-15).reverse();
+  const sales = liveSales(data.sales).filter((s) => s.mpesa_status === 'pending').slice(-15).reverse();
   return (
     <Sheet open onClose={onClose} title={t.match_title(kes(x.amount_kes))}>
       {!!orders.length && <><H2 className="!mt-0">{t.oda}</H2><List>{orders.map((o) => <Row key={o.id} title={`${o.code} · ${data.customers.find((c) => c.id === o.customer_id)?.name ?? ''}`} value={kes(o.total_kes)} onClick={() => use({ type: 'order', id: o.id, confidence: 1, why: 'chosen' })} />)}</List></>}

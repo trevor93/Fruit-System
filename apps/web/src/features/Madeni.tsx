@@ -2,7 +2,7 @@
 // reminder; tap it for the whole story.
 import { useMemo, useRef, useState } from 'react';
 import { Banknote, HandCoins, MessageCircle, Phone, Plus } from 'lucide-react';
-import { addDebt, balances, debtors, draftMessage, hhmm, kes, recordPayment, reminderText, sum, waLink, setMessage, ymd, type AgeBucket, type Customer, type Debtor, type PayMethod } from '@fruit/shared';
+import { addDebt, balances, creditCheck, debtors, draftMessage, hhmm, kes, recordPayment, reminderText, sum, telLink, waLink, ymd, type AgeBucket, type Customer, type Debtor, type PayMethod } from '@fruit/shared';
 import { Avatar } from '@/components/Chrome';
 import { useApp, useCan, useDay } from '@/lib/store';
 import { useBiz, useT } from '@/i18n';
@@ -78,7 +78,7 @@ export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit }: { id: st
   return (
     <Sheet open onClose={onClose} title={c.name} footer={<div className="grid grid-cols-2 gap-2">{d && onRemind && can('reminders') ? <Btn tone="plain" onClick={() => onRemind(d)}><WhatsAppIcon className="h-5 w-5" />{t.remind}</Btn> : onEdit ? <Btn tone="plain" onClick={() => onEdit(c)}>{t.edit}</Btn> : <span />}<Btn tone="leaf" disabled={bal <= 0} onClick={() => onPay(c.id)}>{t.pay}</Btn></div>}>
       <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.balance}</p><p className={cx('narrow text-s40 font-extrabold', bal > 0 ? 'text-rot' : 'text-leaf')}>{kes(bal)}</p></div>
-        {c.phone && <a href={`tel:+${c.phone}`} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface" aria-label={t.call(c.name)}><Phone size={20} /></a>}</div>
+        {c.phone && <a href={telLink(c.phone)} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface" aria-label={t.call(c.name)}><Phone size={20} /></a>}</div>
       {(c.location_text || c.landmark) && <p className="mt-1 text-s14 text-dim">{[c.location_text, c.landmark].filter(Boolean).join(', ')}</p>}
       <div className="mt-3 divide-y divide-line border-y border-line">
         {rows.map((l) => <Row key={l.id} title={l.type === 'charge' ? (l.order_id ? data.orders.find((o) => o.id === l.order_id)?.code ?? t.order : l.note || t.bought_credit) : l.type === 'payment' ? t.paid_by(l.method === 'mpesa' ? 'M-Pesa' : t.cash) : t.adjusted} sub={`${ymd(l.created_at)} ${hhmm(l.created_at)}`} value={`${l.type === 'payment' ? '−' : ''}${kes(l.amount_kes)}`} tone={l.type === 'payment' ? 'leaf' : undefined} />)}
@@ -128,17 +128,13 @@ export function ReminderSheet({ d, onClose }: { d: Debtor | null; onClose: () =>
   const c = d.party as Customer;
   const body = text ?? reminderText(d, b, lang);
   const close = () => { setText(null); onClose(); };
-  const save = (sent: boolean) => act((x, a) => {
-    let n = draftMessage(x, a, { to_phone: c.phone, body, purpose: 'reminder', customer_id: c.id });
-    if (sent) { const id = n.outbox[n.outbox.length - 1]!.id; n = setMessage(n, a, id, 'sent'); }
-    return n;
-  }, sent ? undefined : t.draft_saved);
+  const save = (sent: boolean) => act((x, a) => draftMessage(x, a, { to_phone: c.phone, body, purpose: 'reminder', customer_id: c.id, sent }), sent ? undefined : t.draft_saved);
   return (
     <Sheet open onClose={close} title={t.remind_title(c.name)} footer={
       <div className="grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => { if (save(false)) close(); }}>{t.save_for_later}</Btn>
         {c.phone ? <a href={waLink(c.phone, body)} target="_blank" rel="noreferrer" onClick={() => { if (save(true)) close(); }} className="nm-btn nm-btn-touch nm-btn-primary"><WhatsAppIcon className="h-5 w-5" />{t.send}</a> : <Btn disabled>{t.no_phone}</Btn>}</div>}>
       <Field label={t.message}><textarea className={cx(inputCls, 'min-h-[160px] py-3 leading-relaxed')} value={body} onChange={(e) => setText(e.target.value)} /></Field>
-      {c.phone && <a href={`sms:+${c.phone}?body=${encodeURIComponent(body)}`} onClick={() => save(true)} className="mt-2 inline-flex min-h-[48px] items-center gap-2 text-s16 font-semibold text-accent"><MessageCircle size={18} />{t.by_sms}</a>}
+      {c.phone && <a href={`${telLink(c.phone).replace('tel', 'sms')}?body=${encodeURIComponent(body)}`} onClick={() => save(true)} className="mt-2 inline-flex min-h-[48px] items-center gap-2 text-s16 font-semibold text-accent"><MessageCircle size={18} />{t.by_sms}</a>}
     </Sheet>
   );
 }
@@ -148,13 +144,22 @@ function DebtSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [c, setC] = useState<string | null>(null);
   const [v, setV] = useState('');
   const [note, setNote] = useState('');
+  const [over, setOver] = useState<string | null>(null);
+  const data = useApp((s) => s.data);
   if (!open) return null;
-  const close = () => { setC(null); setV(''); setNote(''); onClose(); };
+  const close = () => { setC(null); setV(''); setNote(''); setOver(null); onClose(); };
+  // Over the customer's limit is a warning to answer, not a wall (7.8).
+  const save = () => {
+    const who = data.customers.find((x) => x.id === c);
+    const r = who && creditCheck(balances(data.credit_ledger).get(who.id) ?? 0, numOf(v), who.credit_limit_kes);
+    if (who && r && !r.ok && !over) { setOver(t.over_limit(who.name, kes(r.over))); return; }
+    if (act((d, a) => addDebt(d, a, c!, numOf(v), note, !!over), t.saved, true)) close();
+  };
   return (
-    <Sheet open onClose={close} title={t.add_debt} footer={<Btn big className="w-full" disabled={!c || !numOf(v)} onClick={() => { if (act((d, a) => addDebt(d, a, c!, numOf(v), note), t.saved, true)) close(); }}><HandCoins size={20} />{t.save}</Btn>}>
+    <Sheet open onClose={close} title={t.add_debt} footer={<>{over && <p className="mb-2 text-s16 font-bold text-ripe" role="alert">{over}</p>}<Btn big className="w-full" disabled={!c || !numOf(v)} onClick={save}><HandCoins size={20} />{over ? t.write_anyway : t.save}</Btn></>}>
       <div className="grid gap-4">
-        <Field label={t.customer} group><CustomerPicker value={c} onPick={setC} /></Field>
-        {c && <><Field label={t.amount}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={v} onChange={(e) => setV(e.target.value)} /></Field><Field label={t.what_for}><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field></>}
+        <Field label={t.customer} group><CustomerPicker value={c} onPick={(x) => { setC(x); setOver(null); }} /></Field>
+        {c && <><Field label={t.amount}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh" value={v} onChange={(e) => { setV(e.target.value); setOver(null); }} /></Field><Field label={t.what_for}><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field></>}
       </div>
     </Sheet>
   );

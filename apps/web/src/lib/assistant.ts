@@ -35,7 +35,7 @@ export async function send(input: string): Promise<void> {
   if (asked?.confirm && !asked.settled && (YES.test(word) || NO.test(word))) { s.addChat(me); answer(asked, YES.test(word)); return; }
   const amount = asked?.next && answerTo(asked.next, q, vocabOf(s.data));
   if (amount) { s.addChat(me, run(amount, asked.lang ?? s.lang, false)); return; }
-  const p = parseIntent(q, { now: new Date(), vocab: vocabOf(s.data), hours: s.data.businesses[0]?.opening_hours });
+  const p = parseIntent(q, { now: new Date(), vocab: vocabOf(s.data), hours: s.data.businesses[0]?.opening_hours, suppliers: s.data.suppliers.map((x) => x.name) });
   // It answers in the language it was spoken to; one or two bare words keep the app's own language.
   const lang = p.lang === 'sw' ? 'sw' : q.split(/\s+/).length > 2 ? 'en' : s.lang;
   const say = (text: string, x: Partial<ChatMsg> = {}) => { s.addChat(me, bot({ text, ...x })); void voice(text, lang); };
@@ -43,7 +43,7 @@ export async function send(input: string): Promise<void> {
   if (t === 'greeting') { const g = greet(new Date(), lang); return say(g.text, { sticker: g.sticker }); }
   if (t === 'thanks') return say(L(lang, 'Any time.', 'Karibu sana.'), { sticker: 'thank_you' });
   if (t === 'help') return say(L(lang, 'Tell me what happened and I write it down: "Sold three heaps of mango", "Bought two crates of mangoes for 3000", "Six mangoes spoiled". Or ask: "What must sell today?", "Who owes me?", "What should I buy tomorrow?"', 'Niambie kilichotokea nami naandika: "Nimeuza fungu tatu za embe", "Nimenunua kreti mbili za embe kwa elfu tatu", "Embe sita zimeoza". Au uliza: "Nini kiuzwe leo?", "Nani ananidai?", "Kesho ninunue nini?"'));
-  if (t === 'start_close') { say(L(lang, 'Let us close the day. Count the cash first.', 'Tufunge siku. Hesabu pesa kwanza.')); s.go('funga'); return; }
+  if (t === 'start_close') { say(L(lang, 'Let us close the day. Start with the count.', 'Tufunge siku. Tuanze na hesabu.')); s.go('funga'); return; }
   if (t !== 'unknown') { s.addChat(me, run(p.call, lang, false)); return; }
   if (!LIVE) return say(L(lang, 'I did not catch that. Try "Sold two heaps of mango" or "What must sell today?"', 'Sijaelewa. Jaribu "Nimeuza fungu mbili za embe" au "Nini kiuzwe leo?"'));
   const wait = bot({ text: '', waiting: true });
