@@ -176,7 +176,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 const kes = (n) => `KES ${Math.round(n).toLocaleString('en-KE')}`
 const store = { get: (k) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v) } catch { /* private mode: this visit only */ } } }
 
-/** `agent`: what this app calls its assistant. `dbLine: false`: the app says by itself that the database is off.
+/** `agent`: what this app calls its assistant (a function when the name follows the language). `dbLine: false`: the app says by itself that the database is off.
  *  `bills: false`: never a payment (an app showing sample data, whose PINs everybody knows); the switches still count. */
 export function naimCare({ name, mark = '', look = {}, lang = () => 'en', records = null, api = PORTAL, agent = 'The assistant', dbLine = true, bills = true }) {
   let role = null, view = { stage: 'open' }, asked = false, sending = false, problem = '', held = false
@@ -194,7 +194,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const [barEl, bar] = box('<div class="bar" role="region" aria-live="polite" hidden></div>')
   const [dlgEl, dlg] = box('<dialog aria-labelledby="t"></dialog>')
 
-  const title = () => (typeof name === 'function' ? name() : name)
+  const title = () => (typeof name === 'function' ? name() : name), helper = () => (typeof agent === 'function' ? agent() : agent)
   const W = () => WORDS[lang() === 'sw' ? 'sw' : 'en']
   const day = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(`${d}T12:00:00Z`).toLocaleDateString(lang() === 'sw' ? 'sw-KE' : 'en-GB', { ...o, timeZone: 'UTC' })
   const today = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10)
@@ -211,7 +211,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   }
   const reason = () => { const w = W(), owner = role === 'owner'; return `${owner ? `${w.off_p([!on.ai && w.off_ai, !on.vps && w.off_vps].filter(Boolean))} ` : ''}${w.off_rest}` }
   function fill(panel) {
-    const html = on.ai && on.vps ? '' : `${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().off_h(agent))}</h2><p>${reason()}</p>${role === 'owner' ? help() : ''}`
+    const html = on.ai && on.vps ? '' : `${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().off_h(helper()))}</h2><p>${reason()}</p>${role === 'owner' ? help() : ''}`
     if (panel.said !== html) { panel.said = html; panel.innerHTML = html }
   }
 
@@ -378,6 +378,6 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     agent: () => on.ai && on.vps,
     subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn) },
     paused(el) { if (!el) return; const [host, panel] = box('<div class="off" role="status"></div>'); host.style.color = 'inherit'; el.replaceChildren(host); panels.add(panel); fill(panel) },
-    why: () => `${W().off_h(agent)}. ${reason()}`,
+    why: () => `${W().off_h(helper())}. ${reason()}`,
   }
 }
