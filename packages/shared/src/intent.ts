@@ -14,8 +14,11 @@ export interface SpokenItem { product: string; unit?: ItemKind; pack?: Pack; qty
 export interface Vocab { name: string; words: string[] }
 export const BASE_VOCAB: Vocab[] = CATALOGUE.map((c) => ({ name: c.name_en, words: c.words }));
 
-const SW_HINT = /\b(mkumbushe|wakumbushe|kumbusha|amekopa|anakopa|alikopa|wamekopa|atalipa|ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|weka|andika|tumeuza|nimeuza|nimenunua|tumenunua|fungu|kreti|nusu|robo|embe|ndizi|parachichi|machungwa|zabibu|imeoza|zimeoza|amelipa|ripoti|habari|funga|siku|matumizi|upotevu|uza|punguza|ngapi|lini|mwezi|wiki|wote|soko|asante|mambo|niaje|sasa|futa|rudisha|ondoa|shusha|oda|msaada|nisaidie|amechukua|anachukua|ndiyo|hapana|pesa|gani|tatizo|shida|mteja|ongeza|stoo|usafiri|ushuru|kodi|mauzo|faida|iko|kuna|hakuna|zangu|mia|elfu|mbili|tatu|nne|tano|sita|saba|nane|tisa|kumi|imepakiwa|imefika|(?:nime|tume|wame|zime|yame|sija|hatuja|haja|nita|tuta)[a-z]{2,})\b/i;
-export const detectLang = (t: string): Lang => (SW_HINT.test(t) ? 'sw' : 'en');
+const SW_HINT = /\b(mkumbushe|wakumbushe|kumbusha|amekopa|anakopa|alikopa|wamekopa|atalipa|ya|za|la|wa|na|kwa|vya|leo|jana|kesho|deni|bei|nani|nini|weka|andika|tumeuza|nimeuza|nimenunua|tumenunua|fungu|kreti|nusu|robo|embe|ndizi|parachichi|machungwa|zabibu|imeoza|zimeoza|amelipa|ripoti|habari|funga|siku|matumizi|upotevu|uza|punguza|ngapi|lini|mwezi|wiki|wote|soko|asante|mambo|niaje|sasa|futa|rudisha|ondoa|shusha|oda|msaada|nisaidie|amechukua|anachukua|ndiyo|hapana|pesa|gani|tatizo|shida|mteja|ongeza|stoo|usafiri|ushuru|kodi|mauzo|faida|iko|kuna|hakuna|zangu|mia|elfu|mbili|tatu|nne|tano|sita|saba|nane|tisa|kumi|imepakiwa|imefika|ananidai|anadaiwa|anataka|alileta|(?:nime|tume|ame|wame|zime|yame|sija|hatuja|haja|nita|tuta)[a-z]{2,})\b/gi;
+const EN_HINT = /\b(sold|bought|paid|got|received|took|gave|give|made|make|threw|spoiled|ate|remind|mark|put|add|show|cancel|deliver(?:ed)?|the|of|for|from|to|on|and|at|with|my|we|i|he|she|they|is|are|was|did|do|does|has|have|how|what|who|which|when|today|tomorrow|yesterday|debt|credit|order)\b/gi;
+const count = (t: string, re: RegExp) => t.match(re)?.length ?? 0;
+/** People mix the two, and a market keeps its Kiswahili name in an English sentence: the language with more words wins. */
+export const detectLang = (t: string): Lang => { const sw = count(t, SW_HINT); return sw > 0 && sw >= count(t, EN_HINT) ? 'sw' : 'en'; };
 
 const UNIT: Array<[RegExp, ItemKind]> = [
   [/^(fungu|mafungu|heaps?|piles?)$/, 'heap'], [/^(kilos?|kgs?|kilograms?|gramu|grams?|gms?|g)$/, 'weight'], [/^(kikombe|vikombe|cups?|salads?|saladi)$/, 'cup'],

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as E from '../src/engine';
 import { report } from '../src/reports';
-import { owner, seller, stall } from './helpers';
+import { alerts } from '../src/alerts';
+import { addDays } from '../src/money';
+import { at, owner, seller, stall } from './helpers';
 
 const code = (f: () => unknown) => { try { f(); } catch (e) { return (e as E.WriteError).code; } return 'ok'; };
 
@@ -36,5 +38,15 @@ describe('the report', () => {
     const r = report(n, '2026-11-24', '2026-11-24');
     expect(r.cost_lost).toBe(r.spoiled_kes + r.given_kes + r.missing_kes);
     expect(r.profit).toBe(r.revenue - r.cost_sold - r.cost_lost - r.expenses);
+  });
+});
+describe('the morning after', () => {
+  it('fruit past its day is not called good to sell: sell cheap or throw away', () => {
+    const { d, ids } = stall();
+    const n = E.recordPurchase(d, owner(), { method: 'cash', lines: [{ product_id: ids.mango, packs: 1, pack: 'crate', qty: 20, cost_kes: 400 }] }).data;
+    const title = (day: string) => alerts(n, new Date(at(day, '10:00')), 'en').find((x) => x.key.startsWith('sell:'));
+    const last = n.batches[n.batches.length - 1]!.sell_by;
+    expect(title(last)?.title).toBe('Sell the mangoes today');
+    expect(title(addDays(last, 1))).toMatchObject({ title: 'Mangoes past their day', body: '20 left. Sell cheap now, or throw away.' });
   });
 });

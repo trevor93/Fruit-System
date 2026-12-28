@@ -61,3 +61,9 @@ describe('a reminder goes to the one who was named', () => {
     expect(say('Remind Nobody Here about the debt').data).toBe(d);
   });
 });
+describe('it answers in the language it was spoken to', () => {
+  it.each<[string, string]>([
+    ['Mama Achieng ameleta 500', 'sw'], ['Nimeuza 3 mangoes cash', 'sw'], ['Sold embe tatu', 'sw'], ['Oda ya kesho', 'sw'],
+    ['Bought 2 bunches of bananas for 800 from Soko Kuu', 'en'], ['Mama Achieng paid 500', 'en'], ['Paid Wakulima 2000', 'en'], ['Mia took 3 mangoes on credit', 'en'],
+  ])('%s', (s, lang) => { expect(read(s).lang).toBe(lang); });
+});

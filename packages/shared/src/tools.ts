@@ -139,19 +139,23 @@ function sell(d: FruitData, c: ToolCtx, items: Array<z.infer<typeof ITEM>>, meth
     sticker: 'sold', json: { sale_id: r.sale.id, total_kes: total, method, mpesa_status: r.sale.mpesa_status },
   });
 }
+const ownerOnly = (c: ToolCtx) => L(c, 'That is for the owner only.', 'Hiyo ni ya mwenye biashara tu.');
 function money(d: FruitData, c: ToolCtx, p: Period, of?: string): ToolResult {
   const { from, to } = periodDays(p, today(d, c));
-  const r = report(d, from, to);
+  const owner = c.actor.role === 'owner';
+  // As on Today: a seller sees today's money, and only what they took themselves.
+  if (!owner && p !== 'today') return { ok: false, data: d, text: ownerOnly(c) };
+  const r = report(owner ? d : { ...d, sales: d.sales.filter((s) => s.staff_id === c.actor.id) }, from, to);
+  const title = owner ? periodName(c, p) : L(c, 'Your sales today', 'Mauzo yako ya leo');
   if (of) {
     const f = product(d, c, of);
     const row = r.products.find((x) => x.product_id === f.id);
-    return say(d, L(c, `${periodName(c, p)}: ${amountOf(f, row?.units ?? 0, 'en')} sold, ${kes(row?.revenue ?? 0)}.`, `${periodName(c, p)}: ${amountOf(f, row?.units ?? 0, 'sw')} zimeuzwa, ${kes(row?.revenue ?? 0)}.`), { json: { from, to, product: f.name_en, units: row?.units ?? 0, revenue_kes: row?.revenue ?? 0 } });
+    return say(d, L(c, `${title}: ${amountOf(f, row?.units ?? 0, 'en')} sold, ${kes(row?.revenue ?? 0)}.`, `${title}: ${amountOf(f, row?.units ?? 0, 'sw')} zimeuzwa, ${kes(row?.revenue ?? 0)}.`), { json: { from, to, product: f.name_en, units: row?.units ?? 0, revenue_kes: row?.revenue ?? 0 } });
   }
-  const owner = c.actor.role === 'owner';
   const rows: CardRow[] = [{ label: 'Cash', value: kes(r.cash) }, { label: 'M-Pesa', value: kes(r.mpesa) }, { label: L(c, 'Credit', 'Deni'), value: kes(r.credit) }, { label: L(c, 'Sales', 'Mauzo'), value: num(r.count) }];
   if (owner && r.costs_known && r.revenue) rows.push({ label: L(c, 'Profit', 'Faida'), value: kes(r.profit), tone: r.profit >= 0 ? 'leaf' : 'rot' });
-  return say(d, L(c, `${periodName(c, p)}: ${kes(r.revenue)} from ${plural(r.count, 'sale')}. Cash ${kes(r.cash)}, M-Pesa ${kes(r.mpesa)}, credit ${kes(r.credit)}.`, `${periodName(c, p)}: ${kes(r.revenue)}, mauzo ${num(r.count)}. Cash ${kes(r.cash)}, M-Pesa ${kes(r.mpesa)}, deni ${kes(r.credit)}.`), {
-    card: { type: 'stats', title: periodName(c, p), rows, total: kes(r.revenue), go: owner ? 'ripoti' : undefined }, json: { from, to, revenue_kes: r.revenue, sales: r.count, cash_kes: r.cash, mpesa_kes: r.mpesa, credit_kes: r.credit, ...(owner ? { profit_kes: r.profit, spoiled_kes: r.spoiled_kes } : {}) },
+  return say(d, L(c, `${title}: ${kes(r.revenue)} from ${plural(r.count, 'sale')}. Cash ${kes(r.cash)}, M-Pesa ${kes(r.mpesa)}, credit ${kes(r.credit)}.`, `${title}: ${kes(r.revenue)}, mauzo ${num(r.count)}. Cash ${kes(r.cash)}, M-Pesa ${kes(r.mpesa)}, deni ${kes(r.credit)}.`), {
+    card: { type: 'stats', title, rows, total: kes(r.revenue), go: owner ? 'ripoti' : undefined }, json: { from, to, revenue_kes: r.revenue, sales: r.count, cash_kes: r.cash, mpesa_kes: r.mpesa, credit_kes: r.credit, ...(owner ? { profit_kes: r.profit, spoiled_kes: r.spoiled_kes } : {}) },
   });
 }
 const findOrder = (d: FruitData, c: ToolCtx, code: string) => {
@@ -232,14 +236,14 @@ export const TOOLS: Record<string, Tool> = {
   } },
   get_stock: { about: 'What is on hand, by fruit, with the days left of the oldest batch.', who: STALL, schema: { product: name.optional() }, run: (d, a, c) => {
     const ps = a.product ? [product(d, c, a.product)] : d.products.filter((p) => p.active && productOnHand(d, p.id) > 0);
-    const rows = ps.map((p) => { const b = openBatches(d, p.id)[0]; const n = b ? Math.round((Date.parse(b.sell_by) - Date.parse(today(d, c))) / 86_400_000) : 0; return { label: pn(c, p), value: show(d, p.id, productOnHand(d, p.id)), sub: b ? (n <= 0 ? L(c, 'sell today', 'uza leo') : L(c, `${plural(n, 'day')} left`, `siku ${n}`)) : L(c, 'finished', 'imeisha'), tone: (!b ? 'rot' : n <= 0 ? 'rot' : n <= 2 ? 'ripe' : 'leaf') as CardRow['tone'] }; });
+    const rows = ps.map((p) => { const b = openBatches(d, p.id)[0]; const n = b ? Math.round((Date.parse(b.sell_by) - Date.parse(today(d, c))) / 86_400_000) : 0; return { label: pn(c, p), value: show(d, p.id, productOnHand(d, p.id)), sub: b ? (n < 0 ? L(c, 'past its day', 'siku imepita') : n === 0 ? L(c, 'sell today', 'uza leo') : L(c, `${plural(n, 'day')} left`, `siku ${n}`)) : L(c, 'finished', 'imeisha'), tone: (!b ? 'rot' : n <= 0 ? 'rot' : n <= 2 ? 'ripe' : 'leaf') as CardRow['tone'] }; });
     return say(d, rows.length ? rows.slice(0, 6).map((r) => `${r.label}: ${r.value}`).join(', ') + '.' : L(c, 'The stock is empty.', 'Stoo ni tupu.'), { card: { type: 'list', title: L(c, 'Stock', 'Stoo'), rows, go: 'stoo' }, json: ps.map((p) => ({ product: p.name_en, on_hand: productOnHand(d, p.id), unit: p.stock_unit })) });
   } },
   get_sell_today: { about: 'The fruit that must be sold first, with the markdown to offer.', who: STALL, schema: {}, run: (d, _a, c) => {
     const list = sellToday(d, today(d, c));
     // By the kilo, the price offered is the one the till will ask: to the nearest 5 shillings.
     const offer = (id: ID, milli: number) => priceOf(d, c, id, d.products.find((p) => p.id === id)?.stock_unit === 'gram' ? round5(milli) : milli);
-    const rows = list.map((s) => ({ label: pn(c, d.products.find((p) => p.id === s.batch.product_id)), value: show(d, s.batch.product_id, s.units), sub: `${s.days <= 0 ? L(c, 'today', 'leo') : L(c, `${plural(s.days, 'day')} left`, `siku ${s.days}`)}${s.advice ? L(c, ', mark down to ', ', punguza hadi ') + offer(s.batch.product_id, s.advice.unit_milli) : ''}`, tone: (s.days <= 0 ? 'rot' : 'ripe') as CardRow['tone'] }));
+    const rows = list.map((s) => ({ label: pn(c, d.products.find((p) => p.id === s.batch.product_id)), value: show(d, s.batch.product_id, s.units), sub: `${s.days < 0 ? L(c, 'past its day', 'siku imepita') : s.days === 0 ? L(c, 'today', 'leo') : L(c, `${plural(s.days, 'day')} left`, `siku ${s.days}`)}${s.advice ? L(c, ', mark down to ', ', punguza hadi ') + offer(s.batch.product_id, s.advice.unit_milli) : ''}`, tone: (s.days <= 0 ? 'rot' : 'ripe') as CardRow['tone'] }));
     return say(d, rows.length ? L(c, 'Sell first: ', 'Uza kwanza: ') + rows.slice(0, 5).map((r) => `${r.label} ${r.value}`).join(', ') + '.' : L(c, 'Everything is fresh. Nothing has to go today.', 'Yote ni mabichi. Hakuna cha kuharakisha leo.'), { card: rows.length ? { type: 'list', title: L(c, 'Sell today', 'Ya kuuza leo'), rows, go: 'stoo' } : undefined, sticker: rows.length ? 'sell_soon' : 'fresh' });
   } },
   record_spoilage: { about: 'Record spoiled fruit; the oldest batch is used first.', who: STALL, schema: { product: name, qty: z.number().positive().max(100_000).optional().describe('Pieces, or kilos for fruit sold by weight'), grams: z.number().positive().max(10_000_000).optional().describe('Weighed on the scale'), reason: z.enum(E.SPOIL_REASONS).default('imeoza'), kind: z.enum(['spoil', 'own_use', 'give']).default('spoil').describe('own_use: the stall ate it; give: given away') }, run: (d, a, c) => {
@@ -457,8 +461,8 @@ const missing = (c: ToolCtx, field: string): string => {
 export function runTool(d: FruitData, tool: string, args: unknown, c: ToolCtx): ToolResult {
   const t = Object.prototype.hasOwnProperty.call(TOOLS, tool) ? TOOLS[tool] : undefined;
   if (!t) return { ok: false, data: d, text: L(c, 'I cannot do that yet.', 'Siwezi kufanya hivyo bado.') };
-  if (!t.who.includes(c.actor.role)) return { ok: false, data: d, text: L(c, 'Only the owner can see that.', 'Hiyo ni ya mwenye biashara tu.') };
-  if (READS[tool] && !READS[tool].some((x) => canUser({ role: c.actor.role, permissions: c.actor.permissions ?? {}, active: true }, x))) return { ok: false, data: d, text: L(c, 'Only the owner can see that.', 'Hiyo ni ya mwenye biashara tu.') };
+  if (!t.who.includes(c.actor.role)) return { ok: false, data: d, text: ownerOnly(c) };
+  if (READS[tool] && !READS[tool].some((x) => canUser({ role: c.actor.role, permissions: c.actor.permissions ?? {}, active: true }, x))) return { ok: false, data: d, text: ownerOnly(c) };
   const parsed = z.object(t.schema).safeParse(args ?? {});
   if (!parsed.success) return { ok: false, data: d, ask: true, text: missing(c, String(parsed.error.issues[0]?.path[0] ?? '')), json: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`) };
   try {

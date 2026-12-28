@@ -11,6 +11,7 @@ import { markDown, recordSale } from '../src/engine';
 import { emptyData, type FruitData } from '../src/types';
 import { addDays, businessDay } from '../src/money';
 import { debtors } from '../src/ledger';
+import { dayMoney } from '../src/cash';
 import { at, onlyBatch } from './helpers';
 
 const now = new Date('2026-11-24T10:00:00.000Z'); // Tuesday 13:00
@@ -112,10 +113,17 @@ describe('the utterances run against the book', () => {
     expect(o.data.orders.at(-1)).toMatchObject({ scheduled_for: '2026-11-25', window: '10:00', total_kes: 6500 });
   });
   it('keeps costs and profit from a seller', () => {
-    expect(say('Tunda gani linaleta faida zaidi wiki hii?', ctx('seller'))).toMatchObject({ ok: false, text: 'Only the owner can see that.' });
+    expect(say('Tunda gani linaleta faida zaidi wiki hii?', ctx('seller'))).toMatchObject({ ok: false, text: 'That is for the owner only.' });
     const plan = say('Kesho ninunue nini?', ctx('seller'));
     expect(JSON.stringify(plan.json) + plan.text).not.toMatch(/KSh|cost/);
     expect(JSON.stringify(say('Leo tumeuza pesa ngapi?', ctx('seller')))).not.toMatch(/profit|Profit/);
+  });
+  it('tells a seller what Today tells them: their own sales of today, no more', () => {
+    const c = ctx('seller');
+    const mine = dayMoney(d, businessDay(now), c.actor.id);
+    expect(mine.total).not.toBe(dayMoney(d, businessDay(now), null).total);
+    expect(say('How much did we sell today?', c)).toMatchObject({ ok: true, json: { revenue_kes: mine.total, sales: mine.count } });
+    for (const q of ['How much did we sell this month?', 'Mauzo ya wiki hii?', 'How much did we sell yesterday?']) expect(say(q, c), q).toMatchObject({ ok: false, text: expect.stringMatching(/owner only|mwenye biashara tu/) });
   });
   it('answers bad input without throwing', () => {
     expect(runTool(d, 'record_sale', { items: [] }, ctx())).toMatchObject({ ok: false, ask: true });
