@@ -94,7 +94,7 @@ kickoff, and the build reads it from the business profile.
      committed). Push while the app is closed needs `app.naim.fruit` added to the Firebase project `naim-apps`: ask
      the founder; until then notifications work while the app is open.
 6. **Stickers in the assistant's chat.** Hermes can answer with a sticker from an original set of about 12 drawn for
-   this app (SVG or WebP, black and orange: Sold, Paid, Fresh today, Sell soon, Debt cleared, On the way, Well done,
+   this app (real fruit photographs with drawn marks, DECISIONS D39: Sold, Paid, Fresh today, Sell soon, Debt cleared, On the way, Well done,
    Thank you, Good morning, Good night…), sent with a `send_sticker` tool and drawn as a sticker bubble in the chat
    (and as a sticker on Telegram). At most one per reply, only when it fits (a sale recorded, a debt cleared, a good
    day), never instead of the answer. Stickers live only in the chat, never in the interface chrome (11.1 still holds).
