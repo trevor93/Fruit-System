@@ -61,7 +61,8 @@ kickoff, and the build reads it from the business profile.
    default, `sw.ts` stays complete). The assistant answers in English and mirrors the person if they speak Kiswahili
    or Sheng: the Swahili number, quantity and time parsers (Appendix C) stay, for understanding. Bottom tabs: **Today,
    Sell, Stock, Debts, Assistant**, everything else under **More** (the Water System's names). Feature folders may
-   keep their section 5 names. In English the assistant is shown as **Hermes** (the Hermes Agent icon).
+   keep their section 5 names. The assistant is shown as **Fruit Agent** in both
+   languages, with the Hermes Agent icon as its face (the founder, 28 Dec 2026, DECISIONS D37).
 2. **Black and orange, dark first** (replaces the tokens of 11.3; dark is the default, light is the option for full
    sun). Dark: `--ground #000000 --surface #141210 --line #2A2622 --ink #F5EFE6 --ink-dim #A39A8C`, primary action
    `--orange #FF7A00` (black text on orange, never white), `--leaf #3FB950` (fresh, paid), `--ripe #E0B21B` (sell

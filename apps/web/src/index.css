@@ -101,6 +101,7 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border-radius
   --lb-glass: 20, 18, 16; --lb-accent: 255, 122, 0; --lb-ink: var(--ink); --lb-dim: #B8AFA1; --lb-on: #FF9233;
   --lb-badge: #FF7A00; --lb-on-badge: #000; --lb-focus: var(--focus);
 }
+.lbar-tx { max-width: none; } /* "Fruit Agent" is a little wider than its tab at 360 px: the room beside "More" takes the rest */
 [data-theme='light'] .lbar { --lb-glass: 255, 255, 255; --lb-dim: var(--ink-dim); --lb-on: #9A3412; }
 
 /* The tab bar sets --tab-h; a page with its own bottom bar (Sell's basket, the assistant's composer) sets --bar

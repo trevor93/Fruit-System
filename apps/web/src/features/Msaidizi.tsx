@@ -1,5 +1,5 @@
-// The assistant (section 9), shown as Hermes: talk or type, and it writes it down. The same conversation shows on this
-// page and in the floating button's sheet.
+// The assistant (section 9), shown as the Fruit Agent (D37): talk or type, and it writes it down. The same conversation
+// shows on this page and in the floating button's sheet.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUp, Mic, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react';

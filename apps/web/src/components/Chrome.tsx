@@ -1,5 +1,5 @@
 // The frame (ported from the Water System): a slim header with the client's name; the tabs Today, Sell, Stock, Debts,
-// Assistant and More; and three floating buttons in the thumb zone: Hermes, the menu (every screen) and "+" (quick
+// Assistant and More; and three floating buttons in the thumb zone: the Fruit Agent, the menu (every screen) and "+" (quick
 // actions). The buttons step aside while a page shows its own bottom bar that needs the room (Sell's basket).
 import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
