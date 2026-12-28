@@ -1,6 +1,6 @@
 // Every write, as a pure function: (data, actor, input) → new data. The screens, the offline assistant and the MCP
 // server call the same functions, so a sale is a sale wherever it was made. Corrections are new rows, never edits.
-import { businessDay, startOf, kes, round5, sum, tidyPhone, uid, unitPrice, units as showUnits } from './money';
+import { businessDay, cap, startOf, kes, round5, sum, tidyPhone, uid, unitPrice, units as showUnits } from './money';
 import { can, canUndo, canUser, type Action } from './permissions';
 import { balances, creditCheck, paymentCheck, supplierBalances } from './ledger';
 import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './mpesa';
@@ -231,7 +231,11 @@ export function pricePurchase(d0: FruitData, a: Actor, purchase_id: ID, costs: R
 export function countReceived(d0: FruitData, a: Actor, batch_id: ID, counted: number): FruitData {
   need(a, 'count');
   const b = find(d0, 'batches', batch_id, ['The crate', 'kreti hiyo']);
-  const delta = whole(counted, ['The count', 'Hesabu']) - received(d0, b);
+  const n = whole(counted, ['The count', 'Hesabu']);
+  const used = received(d0, b) - onHand(d0, b);
+  const p = find(d0, 'products', b.product_id, ['The fruit', 'tunda hilo']);
+  if (n < used) fail('used', `${cap(amountOf(p, used, 'en'))} from this crate are already sold or used, so it held at least that many.`, `${cap(amountOf(p, used, 'sw'))} za kreti hii tayari zimeuzwa au kutumika, kwa hiyo ilikuwa na angalau hizo.`);
+  const delta = n - received(d0, b);
   let d = add(d0, 'stock_moves', move(a, { product_id: b.product_id, batch_id: b.id, kind: 'count_adjust', qty: delta, reason: 'counted' }));
   d = patch(d, 'batches', b.id, { estimated: false });
   const line = d.purchase_lines.find((l) => l.id === b.purchase_line_id);
@@ -305,7 +309,10 @@ export function makeCups(d0: FruitData, a: Actor, price_item_id: ID, count: numb
     if (from.some((x) => !x.batch?.unit_cost_kes_milli)) cost = null;
     if (cost !== null) cost += (l.qty * n * sum(from, (x) => x.qty * (x.batch?.unit_cost_kes_milli ?? 0))) / sum(from, (x) => x.qty);
   }
-  for (const l of cupFruit(d0, item, n, day)) if (l.qty) d = takeOut(d, a, fifo(d, l.product_id, l.qty), { product_id: l.product_id, ref_type: 'cups', ref_id: b.id }, () => 'to_cut');
+  const cut = cupFruit(d0, item, n, day).filter((l) => l.qty);
+  // Cut from fruit opened for an earlier cup: no fruit moves, so this says who made them.
+  if (!cut.length) d = audit(d, a, 'cups', 'batches', b.id);
+  for (const l of cut) d = takeOut(d, a, fifo(d, l.product_id, l.qty), { product_id: l.product_id, ref_type: 'cups', ref_id: b.id }, () => 'to_cut');
   return { data: cost === null ? d : patch(d, 'batches', b.id, { unit_cost_kes_milli: Math.round(cost / b.qty_in) }), batch_id: b.id };
 }
 /** Cups sold that nobody recorded as made: make the difference, so the fruit in them leaves the stock. */
@@ -680,6 +687,14 @@ function unmatch(d0: FruitData, a: Actor, t: FruitData['mpesa_txns'][number]): F
 }
 /** What was done to an order and not taken back, the newest last. */
 const eventsOf = (d: FruitData, id: ID) => d.order_events.filter((e) => e.order_id === id).reduce<FruitData['order_events']>((stack, e) => (e.note === 'undo' ? stack.slice(0, -1) : [...stack, e]), []);
+/** The sale of a cancelled order as it was: its own day, its own person, its own fruit. Null when some of that fruit has been sold since. */
+function unvoid(d0: FruitData, a: Actor, o: Order): FruitData | null {
+  const v = d0.sales.filter((x) => x.order_id === o.id && x.void_of).pop();
+  if (!v) return null;
+  const back = d0.stock_moves.filter((m) => m.created_at === v.created_at && (m.ref_type === 'void' || m.ref_type === 'cups'));
+  const d = add(patch(d0, 'sales', v.id, { void_of: null, note: 'undo' }), 'stock_moves', ...back.map((m) => ({ ...m, ...base(a), staff_id: a.id, at: now(a), qty: -m.qty })));
+  return d.batches.some((b) => onHand(d, b) < 0) ? null : d;
+}
 function undoOrderStep(d0: FruitData, a: Actor, o: Order, status: OrderStatus | 'paid', before: OrderStatus): FruitData {
   if (status === 'paid') {
     const t = d0.mpesa_txns.find((x) => x.id === o.mpesa_txn_id);
@@ -691,7 +706,7 @@ function undoOrderStep(d0: FruitData, a: Actor, o: Order, status: OrderStatus | 
   // A packed order has its sale; one that is not packed has none.
   const sale = orderSale(d, o.id);
   if (before === 'new' && sale) d = undoSale(d, a, sale, 'undo');
-  if (before !== 'new' && !sale) d = sellOrder(d, a, o);
+  if (before !== 'new' && !sale) d = unvoid(d, a, o) ?? sellOrder(d, a, o);
   return add(d, 'order_events', { ...base(a), order_id: o.id, status: before, at: now(a), by_staff_id: a.id, note: 'undo' });
 }
 function undoCount(d0: FruitData, a: Actor, id: ID): FruitData {
@@ -722,8 +737,8 @@ function steps(d: FruitData, a: Actor, from: string): Step[] {
   for (const p of new_(d.purchases)) if (!p.deleted_at) step(p.created_at, p.staff_id, ['what you bought last', 'ununuzi wa mwisho'], () => undoPurchase(d, a, p.id));
   const back = new Set(d.stock_moves.filter((m) => m.ref_type === 'void').map((m) => m.ref_id));
   for (const b of new_(d.batches)) {
-    const made = b.purchase_line_id ? undefined : d.stock_moves.find((m) => m.ref_type === 'cups' && m.ref_id === b.id);
-    if (made && !back.has(b.id) && !d.sales.some((s) => s.created_at === b.created_at)) step(b.created_at, made.staff_id, [`${fruit(b.product_id, b.qty_in)[0]} made`, `${fruit(b.product_id, b.qty_in)[1]} zilizotengenezwa`], () => undoCups(d, a, b));
+    const by = b.purchase_line_id ? undefined : d.stock_moves.find((m) => m.ref_type === 'cups' && m.ref_id === b.id)?.staff_id ?? d.audit_log.find((x) => x.action === 'cups' && x.entity_id === b.id)?.actor_id;
+    if (by && !back.has(b.id) && !d.sales.some((s) => s.created_at === b.created_at)) step(b.created_at, by, [`${fruit(b.product_id, b.qty_in)[0]} made`, `${fruit(b.product_id, b.qty_in)[1]} zilizotengenezwa`], () => undoCups(d, a, b));
   }
   for (const s of new_(liveSales(d.sales))) if (!s.order_id) step(s.created_at, s.staff_id, [`the sale of ${kes(s.amount_kes)}`, `mauzo ya ${kes(s.amount_kes)}`], () => voidSale(d, a, s.id, 'undo'), true);
 

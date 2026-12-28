@@ -167,3 +167,19 @@ describe('phone numbers', () => {
   });
   it('dials another kind of number as it was typed', () => expect(telLink('020 123 4567')).toBe('tel:0201234567'));
 });
+describe('an order cancelled by mistake', () => {
+  it('comes back with an undo to the day it was packed and the person who packed it', () => {
+    const { d, ids } = stocked();
+    const o = E.createOrder(d, owner(), { customer_id: ids.customer, items: [{ price_item_id: ids.heap, qty: 3 }], scheduled_for: day, window: '16:00', pickup: true, placed_via: 'phone' });
+    const packed = E.setOrderStatus(o.data, seller(), o.order.id, 'packed');
+    const next = addDays(day, 1);
+    const off = E.setOrderStatus(packed, owner(at(next, '09:00')), o.order.id, 'cancelled');
+    const back = E.undoLast(off, owner(at(next, '09:01'))).data;
+    for (const x of [day, next]) expect(report(back, x, x), x).toEqual(report(packed, x, x));
+    expect(E.orderSale(back, o.order.id)?.staff_id).toBe('sel');
+    expect(productOnHand(back, ids.mango)).toBe(productOnHand(packed, ids.mango));
+    // The fruit has gone to someone else since: the order is written again from what is left.
+    const all = E.recordSale(off, seller(at(next, '09:00')), { method: 'cash', items: [{ price_item_id: ids.piece, qty: productOnHand(off, ids.mango) }] }).data;
+    expect(productOnHand(E.undoLast(all, owner(at(next, '09:01'))).data, ids.mango)).toBe(0);
+  });
+});

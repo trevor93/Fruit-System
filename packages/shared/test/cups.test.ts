@@ -56,6 +56,15 @@ describe('cups cut from one big fruit', () => {
     expect([productOnHand(back, x.melon), productOnHand(back, x.cup)]).toEqual([10, 0]);
     expect(productOnHand(E.makeCups(back, owner(), x.item, 3).data, x.melon)).toBe(9);
   });
+  it('takes back cups cut from a watermelon that was already open, and nothing else', () => {
+    const x = cups();
+    const sold = sell(E.makeCups(x.d, owner(), x.item, 3).data, x.ids.piece, at('2026-11-24', '10:20'));
+    const more = E.makeCups(sold, owner(at('2026-11-24', '10:30')), x.item, 2).data;
+    expect([productOnHand(more, x.melon), productOnHand(more, x.cup)]).toEqual([9, 5]);
+    const back = E.undoLast(more, owner(at('2026-11-24', '10:31')));
+    expect(back.what[0]).toMatch(/made$/);
+    expect([productOnHand(back.data, x.melon), productOnHand(back.data, x.cup)]).toEqual([9, 3]);
+  });
   it('makes nothing from an empty recipe', () => {
     const x = cups();
     expect(code(() => E.makeCups(E.saveRecipe(x.d, owner(), x.item, []), owner(), x.item, 5))).toBe('no_recipe');

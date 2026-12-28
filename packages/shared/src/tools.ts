@@ -111,7 +111,8 @@ function person<T extends { id: ID; name: string }>(c: ToolCtx, rows: T[], q: st
 const customer = (d: FruitData, c: ToolCtx, q: string): Customer => person(c, d.customers, q, (x) => [x.name, x.nickname], ['customer', 'Mteja']);
 /** For a sale, a debt or an order: a name the book does not have becomes a new customer, after a yes. */
 class NewCustomer extends Error { constructor(public who: string) { super(who); } }
-const customerOrNew = (d: FruitData, c: ToolCtx, q: string): Customer => { if (q && !findByName(d.customers, q, (x) => [x.name, x.nickname]).length) throw new NewCustomer(q); return customer(d, c, q); };
+/** A "name" that cannot be found again once it is written, like "%", is not one. */
+const customerOrNew = (d: FruitData, c: ToolCtx, q: string): Customer => { if (findByName([q], q, (x) => [x]).length && !findByName(d.customers, q, (x) => [x.name, x.nickname]).length) throw new NewCustomer(q); return customer(d, c, q); };
 const supplier = (d: FruitData, c: ToolCtx, q: string): Supplier => person(c, d.suppliers, q, (x) => [x.name, x.market], ['supplier', 'Msambazaji']);
 const show = (d: FruitData, id: ID, n: number) => units(n, d.products.find((p) => p.id === id)?.stock_unit ?? 'piece');
 const priceOf = (d: FruitData, c: ToolCtx, id: ID, milli: number) => unitPrice(milli, d.products.find((p) => p.id === id)?.stock_unit ?? 'piece', c.lang === 'sw');

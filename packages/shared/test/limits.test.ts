@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as E from '../src/engine';
 import { report } from '../src/reports';
+import { productOnHand } from '../src/stock';
 import { alerts } from '../src/alerts';
 import { addDays } from '../src/money';
 import { at, owner, seller, stall } from './helpers';
@@ -24,6 +25,16 @@ describe('a slip of the finger', () => {
       expect(code(() => E.saveBusiness(d, owner(), { phone }))).toBe('bad_phone');
     }
     for (const phone of ['', '0712 345 678', '020 222 3333', '+44 20 7946 0958']) expect(code(() => E.saveCustomer(d, owner(), { name: 'Njeri', phone }))).toBe('ok');
+  });
+});
+describe('counting a crate late', () => {
+  it('cannot hold less than what was already sold from it', () => {
+    const { d, ids } = stall();
+    let n = E.recordPurchase(d, owner(), { method: 'cash', lines: [{ product_id: ids.mango, packs: 1, pack: 'crate', cost_kes: 1000 }] }).data;
+    n = E.recordSale(n, seller(), { method: 'cash', items: [{ price_item_id: ids.piece, qty: 30 }] }).data;
+    const crate = n.batches[n.batches.length - 1]!.id;
+    expect(() => E.countReceived(n, owner(), crate, 20)).toThrow('30 mangoes from this crate are already sold or used');
+    expect(productOnHand(E.countReceived(n, owner(), crate, 30), ids.mango)).toBe(0);
   });
 });
 describe('the report', () => {

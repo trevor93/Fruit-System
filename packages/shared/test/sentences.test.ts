@@ -50,6 +50,7 @@ describe('asked before it is written', () => {
     for (const s of ['Returned 3 mangoes', 'Asha dropped 5 mangoes', 'Mteja amerudisha embe tatu', 'Put 5 mangoes aside for Mama Achieng', 'Sold 3 mangoes and 2 kiwis']) asks(s);
     for (const s of ['5 mangoes', 'Mango 5', 'Fungu mbili za embe, mpesa', 'Andika embe tatu', 'I just sold 5 mangoes']) expect(say(s).ok, s).toBe(true);
   });
+  it('a sign is not the name of a new customer', () => { for (const s of ['% owes 500', 'of owes zabibu each %', '? owes 300']) { const r = say(s, true); expect(r.data, r.text).toBe(d); expect(r.text).toBeTruthy(); } });
   it('a crate is never sold at the price of one fruit', () => { const r = say('Sold 2 crates of mangoes for 4000'); expect(r).toMatchObject({ ok: false, ask: true }); expect(r.data).toBe(d); });
 });
 describe('a reminder goes to the one who was named', () => {
