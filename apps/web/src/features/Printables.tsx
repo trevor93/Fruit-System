@@ -1,9 +1,9 @@
 // Printables (section 8): the price board with the order QR, crate stickers, cup labels, and a 58 mm receipt.
 import { useEffect, useState } from 'react';
 import { Printer } from 'lucide-react';
-import { hhmm, kes, lineText, liveSales, num, onHand, orderMap, priceList, received, split, units, ymd, type Business } from '@fruit/shared';
+import { kes, lineText, liveSales, num, onHand, orderMap, priceList, received, split, units, ymd, type Business } from '@fruit/shared';
 import { useApp } from '@/lib/store';
-import { pick, useBiz, useT } from '@/i18n';
+import { dayText, momentText, pick, useBiz, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
 import { Wordmark } from '@/brand/Logo';
 import { MpesaFull } from '@/components/ServiceIcons';
@@ -38,12 +38,12 @@ export function Printables() {
           <div className="mt-3 flex items-center justify-between gap-3 border-t-4 border-[#FF7A00] pt-3 text-[15px] font-bold"><span>{payTo(b) && <><MpesaFull className="mb-1 h-6 w-auto" /><br />{payTo(b)}</>}</span><span className="text-right">{b.opening_hours.open}–{b.opening_hours.close}<br />{t.scan_to_order}</span></div>
         </div>
       )}
-      {what === 'crates' && (crates.length ? <div className={`${paper} grid max-w-[440px] grid-cols-2 gap-2 p-2`}>{crates.map((x) => <div key={x.id} className="break-inside-avoid border-2 border-black p-3"><p className="text-[20px] font-extrabold leading-tight">{pick(lang, prod(x.product_id))}</p>{x.grade && <p className="narrow text-[28px] font-extrabold leading-none">{x.grade}</p>}<p className="text-[13px]">{t.arrived_on(ymd(x.received_at))}</p><p className="text-[13px]">{units(received(data, x), prod(x.product_id)?.stock_unit ?? 'piece')}</p></div>)}</div> : <div className="mt-4"><Empty text={t.no_crates} /></div>)}
-      {what === 'cups' && (cups.length ? <div className={`${paper} grid max-w-[440px] grid-cols-2 gap-2 p-2`}>{cups.flatMap((i) => Array.from({ length: Math.ceil(12 / cups.length) }, (_, k) => <div key={i.id + k} className="break-inside-avoid border border-black/40 p-3 text-center"><p className="text-[13px] font-bold">{b.name}</p><p className="text-[17px] font-extrabold leading-tight">{pick(lang, prod(i.product_id))}</p><p className="text-[13px]">{t.made_today(ymd(new Date()))}</p><p className="text-[13px]">{t.keep_cold}</p></div>))}</div> : <div className="mt-4"><Empty text={t.no_cups_yet} /></div>)}
+      {what === 'crates' && (crates.length ? <div className={`${paper} grid max-w-[440px] grid-cols-2 gap-2 p-2`}>{crates.map((x) => <div key={x.id} className="break-inside-avoid border-2 border-black p-3"><p className="text-[20px] font-extrabold leading-tight">{pick(lang, prod(x.product_id))}</p>{x.grade && <p className="narrow text-[28px] font-extrabold leading-none">{x.grade}</p>}<p className="text-[13px]">{t.arrived_on(dayText(lang, ymd(x.received_at)))}</p><p className="text-[13px]">{units(received(data, x), prod(x.product_id)?.stock_unit ?? 'piece')}</p></div>)}</div> : <div className="mt-4"><Empty text={t.no_crates} /></div>)}
+      {what === 'cups' && (cups.length ? <div className={`${paper} grid max-w-[440px] grid-cols-2 gap-2 p-2`}>{cups.flatMap((i) => Array.from({ length: Math.ceil(12 / cups.length) }, (_, k) => <div key={i.id + k} className="break-inside-avoid border border-black/40 p-3 text-center"><p className="text-[13px] font-bold">{b.name}</p><p className="text-[17px] font-extrabold leading-tight">{pick(lang, prod(i.product_id))}</p><p className="text-[13px]">{t.made_today(dayText(lang, ymd(new Date())))}</p><p className="text-[13px]">{t.keep_cold}</p></div>))}</div> : <div className="mt-4"><Empty text={t.no_cups_yet} /></div>)}
       {what === 'receipt' && (last ? (
         <div className={`${paper} max-w-[232px] p-3 font-mono text-[12px] leading-tight`}>
           <p className="text-center text-[15px] font-bold">{b.name}</p><p className="text-center">{[b.market_name, b.stall_no].filter(Boolean).join(', ')}</p><p className="text-center">{b.phone}</p>
-          <hr className="my-2 border-dashed border-black" /><p>{ymd(last.created_at)} {hhmm(last.created_at)}</p>
+          <hr className="my-2 border-dashed border-black" /><p>{momentText(lang, last.created_at)}</p>
           {lines.map((l) => <p key={l.id} className="flex justify-between gap-2"><span>{lineText(data, l, lang)}</span><span>{num(l.line_kes)}</span></p>)}
           <hr className="my-2 border-dashed border-black" /><p className="flex justify-between font-bold"><span>{t.total}</span><span>{kes(last.amount_kes)}</span></p>{paid && ([[t.cash, paid.cash], ['M-Pesa', paid.mpesa], [t.credit, paid.credit]] as const).filter((x) => x[1] > 0).map(([k, v]) => <p key={k} className="flex justify-between"><span>{k}</span><span>{num(v)}</span></p>)}<p className="mt-2 text-center">{t.thank_you}</p>
         </div>

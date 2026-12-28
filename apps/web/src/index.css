@@ -114,7 +114,8 @@ html[data-lbar-away] { --tab-h: 0px !important; } /* the phone's keyboard is ope
 .above-tabs { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); clip-path: inset(-120px 0 0); } /* its shadow falls on the page above, not on the tabs */
 /* A sale in hand: the floating buttons wait until it is recorded. */
 [data-alone] :is(.stack-fab, .stack-menu, .stack-agent) { display: none; }
-.page-end { padding-bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 92px); }
+/* At least one header taller than the window: a short page can move too, and the floating buttons step off what is under them. */
+.page-end { min-height: 100dvh; padding-bottom: calc(var(--tab-h) + var(--bar) + env(safe-area-inset-bottom) + 92px); }
 
 /* Moving between tabs. Only `left` moves: transform or opacity would trap the page's fixed bars under the tabs. */
 .slide-next, .slide-prev { position: relative; animation: slide-in 0.24s var(--ease) backwards; }
@@ -128,5 +129,6 @@ html[data-lbar-away] { --tab-h: 0px !important; } /* the phone's keyboard is ope
 @media print {
   .no-print { display: none !important; }
   html, body { background: #fff; color: #000; }
+  .page-end { min-height: 0; padding-bottom: 0; } /* the room for the floating buttons would print an empty page */
   .fruit { filter: none; } /* a shadow would print the photograph soft */
 }

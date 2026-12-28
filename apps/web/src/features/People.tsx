@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Camera, Contact, KeyRound, Plus, Search, Send, Smartphone, Trash2 } from 'lucide-react';
 import {
-  ACTION_GROUPS, allowedActions, balances, can as roleCan, canUser, findByName, hhmm, kes, normalizePhone, saveCustomer, saveStaff, setMessage, waLink, ymd,
+  ACTION_GROUPS, allowedActions, balances, can as roleCan, canUser, findByName, kes, normalizePhone, saveCustomer, saveStaff, setMessage, waLink,
   type Action, type Customer, type CustomerKind, type Role, type Staff,
 } from '@fruit/shared';
 import { useApp, useCan, useUser } from '@/lib/store';
-import { useBiz, useT } from '@/i18n';
+import { momentText, useBiz, useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { savePin, validPin } from '@/lib/pin';
 import { pickPhoto } from '@/lib/photo';
@@ -143,6 +143,7 @@ function StaffSheet({ start, onClose }: { start: Partial<Staff>; onClose: () => 
 /** Drafts wait here until the owner sends them (9.2): nothing goes to a customer by itself. */
 export function Outbox() {
   const t = useT();
+  const lang = useApp((s) => s.lang);
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const [tab, setTab] = useState<'draft' | 'sent'>('draft');
@@ -157,7 +158,7 @@ export function Outbox() {
           <Card key={m.id}>
             <div className="flex items-center justify-between gap-2"><p className="text-s16 font-bold">{data.customers.find((c) => c.id === m.customer_id)?.name ?? m.to_phone}</p><Pill tone={m.status === 'failed' ? 'rot' : m.status === 'sent' ? 'leaf' : 'orange'}>{t[`pu_${m.purpose}`]}</Pill></div>
             <p className="mt-1 whitespace-pre-line break-words text-s16">{m.body}</p>
-            <p className="mt-1 text-s14 text-dim">{ymd(m.created_at)} {hhmm(m.created_at)}</p>
+            <p className="mt-1 text-s14 text-dim">{momentText(lang, m.created_at)}</p>
             {tab === 'draft' && <div className="mt-3 grid grid-cols-2 gap-2"><Btn tone="plain" onClick={() => act((d, a) => setMessage(d, a, m.id, 'dropped'), t.deleted)}><Trash2 size={18} />{t.delete}</Btn>{m.to_phone ? <a href={waLink(m.to_phone, m.body)} target="_blank" rel="noreferrer" onClick={() => act((d, a) => setMessage(d, a, m.id, 'sent'))} className="nm-btn nm-btn-touch nm-btn-primary"><WhatsAppIcon className="h-5 w-5" />{t.send}</a> : <Btn disabled><Send size={18} />{t.no_phone}</Btn>}</div>}
           </Card>
         ))}

@@ -43,6 +43,7 @@ export function NameBars({ rows }: { rows: Array<{ key: string; name: string; va
     </div>
   );
 }
+const oclock = (h: number) => `${String(h).padStart(2, '0')}:00`;
 /** The busy hours as a strip: the fuller the orange, the more was sold. */
 export function HourStrip({ hours, label }: { hours: number[]; label: string }) {
   const t = useT();
@@ -55,9 +56,9 @@ export function HourStrip({ hours, label }: { hours: number[]; label: string }) 
   const list = hours.slice(first, last + 1);
   return (
     <figure data-noswipe>
-      <figcaption className="mb-2 flex items-baseline justify-between gap-3"><span className="text-s14 text-dim">{label}</span><span className="text-s14"><b className="narrow text-s20">{kes(hours[at] ?? 0)}</b> <span className="text-dim">{t.hour_from(`${String(at).padStart(2, '0')}:00`)}</span></span></figcaption>
-      <div className="flex gap-[2px]" onPointerLeave={() => setOn(null)}>{list.map((v, i) => <button key={i} aria-label={`${first + i}:00, ${kes(v)}`} onPointerEnter={() => setOn(first + i)} onClick={() => setOn(first + i)} onFocus={() => setOn(first + i)} className="h-12 min-w-0 flex-1 rounded-md" style={{ background: v ? `color-mix(in srgb, var(--orange) ${Math.round(18 + 82 * (v / max))}%, var(--surface-3))` : 'var(--surface-3)' }} />)}</div>
-      <div className="mt-1 flex justify-between text-[12px] text-dim" aria-hidden><span>{first}:00</span><span>{last + 1}:00</span></div>
+      <figcaption className="mb-2 flex items-baseline justify-between gap-3"><span className="text-s14 text-dim">{label}</span><span className="text-s14"><b className="narrow text-s20">{kes(hours[at] ?? 0)}</b> <span className="text-dim">{t.hour_from(oclock(at))}</span></span></figcaption>
+      <div className="flex gap-[2px]" onPointerLeave={() => setOn(null)}>{list.map((v, i) => <button key={i} aria-label={`${oclock(first + i)}, ${kes(v)}`} onPointerEnter={() => setOn(first + i)} onClick={() => setOn(first + i)} onFocus={() => setOn(first + i)} className="h-12 min-w-0 flex-1 rounded-md" style={{ background: v ? `color-mix(in srgb, var(--orange) ${Math.round(18 + 82 * (v / max))}%, var(--surface-3))` : 'var(--surface-3)' }} />)}</div>
+      <div className="mt-1 flex justify-between text-[12px] text-dim" aria-hidden><span>{oclock(first)}</span><span>{oclock(last + 1)}</span></div>
     </figure>
   );
 }

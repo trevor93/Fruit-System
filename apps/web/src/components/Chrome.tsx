@@ -1,7 +1,7 @@
 // The frame (ported from the Water System): a slim header with the client's name; the tabs Today, Sell, Stock, Debts,
 // Assistant and More; and three floating buttons in the thumb zone: the Fruit Agent, the menu (every screen) and "+" (quick
 // actions). The buttons step aside while a page shows its own bottom bar that needs the room (Sell's basket).
-import { useEffect, useRef, useState, type ComponentType } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Apple, BarChart3, Bell, ChevronRight, CloudOff, HandCoins, Home, LayoutGrid, Lock as LockIcon, LogOut, Maximize2, Menu, Mic, NotebookPen, Package, Plus, Printer, RefreshCw,
@@ -11,6 +11,7 @@ import { alerts, isUnpaid, type Action } from '@fruit/shared';
 import { useApp, useCan, useUser, type Screen } from '@/lib/store';
 import { useBiz, useT } from '@/i18n';
 import { useBackClose } from '@/lib/backstack';
+import { useDialogFocus } from '@/lib/focus';
 import { Wordmark } from '@/brand/Logo';
 import { LiquidBar } from './LiquidBar';
 import { HermesIcon, MpesaIcon, WhatsAppIcon } from './ServiceIcons';
@@ -161,7 +162,7 @@ function SidePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const signOut = useApp((s) => s.signOut);
   const links = useLinks();
   const badge = useBadges();
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const box = useDialogFocus<HTMLDivElement>(open);
   useBackClose(open, onClose);
   useEffect(() => {
     if (!open) return;
@@ -169,19 +170,18 @@ function SidePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', k);
-    closeRef.current?.focus();
     return () => { document.body.style.overflow = overflow; window.removeEventListener('keydown', k); };
   }, [open]);
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-[60]" role="dialog" aria-modal="true" aria-label={t.menu}>
-          <motion.button aria-label={t.close} className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+        <div ref={box} tabIndex={-1} className="fixed inset-0 z-[60] outline-none" role="dialog" aria-modal="true" aria-label={t.menu}>
+          <motion.button aria-label={t.close} tabIndex={-1} className="absolute inset-0 bg-[var(--scrim)]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.nav className="absolute inset-y-0 left-0 flex w-[min(304px,calc(100vw-56px))] flex-col deep overflow-y-auto rounded-r-panel border-r border-line bg-surface px-3 pb-safe pt-safe shadow-3"
             initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0, transition: { duration: 0.32, ease } }} exit={{ opacity: 0, x: -16, transition: { duration: 0.18 } }}>
             <div className="flex items-center justify-between gap-3 pl-3 pt-3">
               <Wordmark name={b?.name ?? ''} brand={b?.brand_key ?? 'custom'} size={22} />
-              <button ref={closeRef} onClick={onClose} aria-label={t.close} className="grid h-12 w-12 shrink-0 place-items-center rounded-full"><X size={22} /></button>
+              <button onClick={onClose} aria-label={t.close} className="grid h-12 w-12 shrink-0 place-items-center rounded-full"><X size={22} /></button>
             </div>
             <div className="mt-3 grid gap-0.5">
               {links.map((l) => {

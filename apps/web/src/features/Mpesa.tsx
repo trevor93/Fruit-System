@@ -1,15 +1,16 @@
 // M-Pesa (section 8 item 11): payments with no owner yet and what each most likely is, paste an SMS, ask a customer to pay.
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ClipboardPaste, SmartphoneNfc } from 'lucide-react';
-import { applyMatch, balances, businessDay, hhmm, ignoreTxn, isUnpaid, kes, liveSales, normalizePhone, parseMpesaSms, pendingMpesa, receiveMpesa, suggest, sum, ymd, type Match, type MpesaTxn } from '@fruit/shared';
+import { applyMatch, balances, businessDay, hhmm, ignoreTxn, isUnpaid, kes, liveSales, normalizePhone, parseMpesaSms, pendingMpesa, receiveMpesa, suggest, sum, type Match, type MpesaTxn } from '@fruit/shared';
 import { useApp, useDay } from '@/lib/store';
-import { useT } from '@/i18n';
+import { momentText, useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { MpesaFull } from '@/components/ServiceIcons';
 import { Btn, Card, Empty, Field, H2, Lamp, List, Page, Pill, Row, Segmented, Sheet, cx, inputCls, numOf } from '@/components/ui';
 
 export function Mpesa() {
   const t = useT();
+  const lang = useApp((s) => s.lang);
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const toast = useApp((s) => s.toast);
@@ -47,14 +48,14 @@ export function Mpesa() {
             {!open.length && <Empty text={t.all_matched} />}
             {open.map((x) => { const m = suggest(data, x.id); const bad = x.status === 'suspicious'; return (
               <Card key={x.id} className={bad ? '!border-rot' : ''}>
-                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-s16 font-bold">{x.payer_name || x.phone || t.unknown_payer}</p><p className="text-s14 text-dim">{x.provider_tx_id} · {hhmm(x.tx_time)}{x.account_ref ? ` · ${x.account_ref}` : ''}</p></div><span className="narrow shrink-0 whitespace-nowrap text-s28 font-extrabold">{kes(x.amount_kes)}</span></div>
+                <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-s16 font-bold">{x.payer_name || x.phone || t.unknown_payer}</p><p className="text-s14 text-dim">{x.provider_tx_id} · {momentText(lang, x.tx_time)}{x.account_ref ? ` · ${x.account_ref}` : ''}</p></div><span className="narrow shrink-0 whitespace-nowrap text-s28 font-extrabold">{kes(x.amount_kes)}</span></div>
                 {bad ? <p className="mt-2 flex items-start gap-2 text-s16 text-rot"><AlertTriangle size={20} className="mt-0.5 shrink-0" />{t.suspicious_hint}</p> : <p className="mt-2 text-s16">{m.type === 'none' ? t.no_guess : t.looks_like(what(m))}</p>}
                 <div className="mt-3 flex flex-wrap gap-2">{!bad && m.type !== 'none' && <Btn onClick={() => act((d, a) => applyMatch(d, a, x.id, m), t.matched_ok, true)}>{t.yes_match}</Btn>}<Btn tone="plain" onClick={() => setPick(x)}>{t.choose}</Btn><Btn tone="quiet" onClick={() => act((d, a) => ignoreTxn(d, a, x.id), t.set_aside, true)}>{t.not_ours}</Btn></div>
               </Card>
             ); })}
-            {!!pending.length && <><H2>{t.waiting_mpesa}</H2><List>{pending.slice(-20).reverse().map((s) => <Row key={s.id} title={kes(s.mpesa_kes)} sub={`${ymd(s.created_at)} ${hhmm(s.created_at)} · ${data.staff.find((p) => p.id === s.staff_id)?.name ?? ''}`} valueSub={<Pill tone="ripe">{t.not_seen}</Pill>} />)}</List></>}
+            {!!pending.length && <><H2>{t.waiting_mpesa}</H2><List>{pending.slice(-20).reverse().map((s) => <Row key={s.id} title={kes(s.mpesa_kes)} sub={`${momentText(lang, s.created_at)} · ${data.staff.find((p) => p.id === s.staff_id)?.name ?? ''}`} valueSub={<Pill tone="ripe">{t.not_seen}</Pill>} />)}</List></>}
           </>
-        ) : data.mpesa_txns.length ? <List>{data.mpesa_txns.slice(-80).reverse().map((x) => <Row key={x.id} title={x.payer_name || x.phone} sub={`${x.provider_tx_id} · ${ymd(x.tx_time)} ${hhmm(x.tx_time)}`} value={kes(x.amount_kes)} valueSub={<Pill tone={x.status === 'matched' ? 'leaf' : x.status === 'suspicious' ? 'rot' : 'dim'}>{t[`tx_${x.status}`]}</Pill>} />)}</List> : <Empty text={t.no_mpesa} />}
+        ) : data.mpesa_txns.length ? <List>{data.mpesa_txns.slice(-80).reverse().map((x) => <Row key={x.id} title={x.payer_name || x.phone} sub={`${x.provider_tx_id} · ${momentText(lang, x.tx_time)}`} value={kes(x.amount_kes)} valueSub={<Pill tone={x.status === 'matched' ? 'leaf' : x.status === 'suspicious' ? 'rot' : 'dim'}>{t[`tx_${x.status}`]}</Pill>} />)}</List> : <Empty text={t.no_mpesa} />}
       </div>
       {paste !== null && <Sheet open onClose={() => setPaste(null)} title={t.paste_sms} footer={<Btn big className="w-full" disabled={!paste.trim()} onClick={readSms}>{t.read_it}</Btn>}><Field label={t.paste_sms_hint}><textarea autoFocus className={cx(inputCls, 'min-h-[180px] py-3')} value={paste} onChange={(e) => setPaste(e.target.value)} /></Field>{typeof navigator.clipboard?.readText === 'function' && <Btn tone="quiet" className="mt-1" onClick={() => void navigator.clipboard.readText().then(setPaste).catch(() => toast(t.paste_by_hand, 'warn'))}><ClipboardPaste size={18} />{t.from_clipboard}</Btn>}</Sheet>}
       {ask && (
@@ -69,6 +70,7 @@ export function Mpesa() {
 }
 function PickSheet({ x, onClose }: { x: MpesaTxn; onClose: () => void }) {
   const t = useT();
+  const lang = useApp((s) => s.lang);
   const data = useApp((s) => s.data);
   const act = useApp((s) => s.act);
   const bal = balances(data.credit_ledger);
@@ -80,7 +82,7 @@ function PickSheet({ x, onClose }: { x: MpesaTxn; onClose: () => void }) {
     <Sheet open onClose={onClose} title={t.match_title(kes(x.amount_kes))}>
       {!!orders.length && <><H2 className="!mt-0">{t.oda}</H2><List>{orders.map((o) => <Row key={o.id} title={`${o.code} · ${data.customers.find((c) => c.id === o.customer_id)?.name ?? ''}`} value={kes(o.total_kes)} onClick={() => use({ type: 'order', id: o.id, confidence: 1, why: 'chosen' })} />)}</List></>}
       {!!people.length && <><H2>{t.tab_madeni}</H2><List>{people.map((c) => <Row key={c.id} title={c.name} value={kes(bal.get(c.id) ?? 0)} onClick={() => use({ type: 'debt', id: c.id, confidence: 1, why: 'chosen' })} />)}</List></>}
-      {!!sales.length && <><H2>{t.waiting_mpesa}</H2><List>{sales.map((s) => <Row key={s.id} title={t.sale_at(`${ymd(s.created_at)} ${hhmm(s.created_at)}`)} value={kes(s.mpesa_kes)} onClick={() => use({ type: 'sale', id: s.id, confidence: 1, why: 'chosen' })} />)}</List></>}
+      {!!sales.length && <><H2>{t.waiting_mpesa}</H2><List>{sales.map((s) => <Row key={s.id} title={t.sale_at(momentText(lang, s.created_at))} value={kes(s.mpesa_kes)} onClick={() => use({ type: 'sale', id: s.id, confidence: 1, why: 'chosen' })} />)}</List></>}
       {!orders.length && !people.length && !sales.length && <p className="text-s16 text-dim">{t.nothing_open}</p>}
     </Sheet>
   );

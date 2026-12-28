@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronLeft, Delete, Leaf, Minus, Plus, X } from 'lucide-react';
 import { useBackClose } from '@/lib/backstack';
+import { useDialogFocus } from '@/lib/focus';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
 
@@ -27,6 +28,7 @@ export function Btn(p: { children: ReactNode; onClick?: () => void; tone?: 'prim
 export function Sheet(p: { open: boolean; onClose: () => void; title: ReactNode; label?: string; children: ReactNode; footer?: ReactNode }) {
   const t = useT();
   useBackClose(p.open, p.onClose);
+  const box = useDialogFocus<HTMLDivElement>(p.open);
   useEffect(() => {
     if (!p.open) return;
     const k = (e: KeyboardEvent) => e.key === 'Escape' && p.onClose();
@@ -37,7 +39,7 @@ export function Sheet(p: { open: boolean; onClose: () => void; title: ReactNode;
   }, [p.open]);
   if (!p.open) return null;
   return (
-    <div className="fixed inset-0 z-[70] flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={p.label ?? (typeof p.title === 'string' ? p.title : undefined)}>
+    <div ref={box} tabIndex={-1} className="fixed inset-0 z-[70] flex flex-col justify-end outline-none" role="dialog" aria-modal="true" aria-label={p.label ?? (typeof p.title === 'string' ? p.title : undefined)}>
       <button aria-label={t.close} className="fade-in absolute inset-0 bg-[var(--scrim)]" onClick={p.onClose} tabIndex={-1} />
       <div className="sheet-in relative mx-auto flex max-h-[92dvh] w-full max-w-[520px] flex-col overflow-hidden rounded-t-sheet border-t border-rule bg-[var(--surface-2)] pb-safe shadow-3">
         <span className="absolute left-1/2 top-2 h-1 w-9 -translate-x-1/2 rounded-full bg-rule" aria-hidden />

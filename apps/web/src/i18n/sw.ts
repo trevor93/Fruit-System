@@ -117,7 +117,7 @@ export const sw: Dict = {
   lock_who: 'Nani anatumia simu?',
   lock_title: 'Andika PIN yako',
   lock_wrong: 'PIN si sahihi. Jaribu tena.',
-  lock_locked: 'Umejaribu mara nyingi. Subiri dakika 15.',
+  lock_locked: 'Umejaribu mara nyingi. PIN hii itafunguka ndani ya dakika 15.',
   lock_offline: 'Kuingia mara ya kwanza kwenye simu hii kunahitaji mtandao.',
   switch_user: 'Badilisha mtu',
   log_out: 'Funga programu',

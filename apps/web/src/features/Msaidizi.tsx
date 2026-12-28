@@ -7,7 +7,6 @@ import { brief, hourOf } from '@fruit/shared';
 import { useApp, useUser } from '@/lib/store';
 import { useT } from '@/i18n';
 import { answer, send, setSpeaking } from '@/lib/assistant';
-import { chatId } from '@/lib/chat';
 import { canListen, hush, listen } from '@/lib/voice';
 import { haptic } from '@/lib/feedback';
 import { useBar } from '@/lib/bar';
@@ -23,18 +22,23 @@ const EXAMPLES = {
   delivery: { en: ['My orders today'], sw: ['Oda zangu za leo'] },
 };
 
+const HELLO = -1;
 /** The first words: the brief for this time of day for the owner, a short hello for the others. */
 function useOpening() {
   const user = useUser();
   const t = useT();
+  const lang = useApp((s) => s.lang);
   const empty = useApp((s) => s.chat.length === 0);
   useEffect(() => {
-    if (!empty || !user) return;
     const s = useApp.getState();
+    // Nothing said yet: the hello follows the language.
+    const alone = s.chat.length === 1 && s.chat[0]?.id === HELLO;
+    if (!(empty || alone) || !user) return;
     const h = hourOf(new Date().toISOString());
     const b = user.role === 'owner' && s.data.sales.length ? brief(s.data, h < 11 ? 'dawn' : h < 17 ? 'midday' : 'evening', new Date(), s.lang) : null;
-    s.addChat({ id: chatId(), who: 'bot', text: b ? b.join('\n') : t.ms_hello(user.name.split(' ')[0] ?? '') });
-  }, [empty, user?.id]);
+    const text = b ? b.join('\n') : t.ms_hello(user.name.split(' ')[0] ?? '');
+    if (alone) s.patchChat(HELLO, { text }); else s.addChat({ id: HELLO, who: 'bot', text });
+  }, [empty, user?.id, lang]);
 }
 
 function Messages() {
