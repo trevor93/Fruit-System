@@ -18,7 +18,7 @@
 //   care.locked()                        is the whole app locked? Then nothing of it may ring or notify, signed in or not
 //   care.subscribe(fn)                   called when one of these changes; returns the function that stops it
 //   care.paused(element)                 shows there what is past due while the assistant is off (made to be a React ref); an
-//                                        unpaid care plan stands at the top of the app, on every page
+//                                        unpaid care plan stands at the top of the app, and a button here opens it
 //   care.why()                           the same in one sentence, for a message or a voice
 //
 // The portal decides everything (GET, POST /api/app/care; it knows the app by its web address) and an app that is not
@@ -52,7 +52,7 @@ const WORDS = {
     error: 'M-Pesa did not accept the prompt. Try again in a minute.', soon: 'A prompt was just sent. Wait a few seconds, then try again.', hour: 'That is four prompts this hour. Wait a little, or message us on WhatsApp.', day: 'That is ten prompts today. Message us on WhatsApp and we will help you pay.',
     offline: 'No internet. Connect, then try again.', nothing: 'Nothing is due any more.',
     h_paid: 'Paid. Thank you.', h_open: 'Paid. The app is open.', code: (c) => `M-Pesa ${c}`, receipt: 'Download the receipt', slip: 'Receipt', done: 'Done', enter: 'Open the app', later: 'Later', close: 'Close',
-    na_h: (a) => `${a} is not available right now`, na_p: 'Everything else in the app works. The owner can see more in the app.', na_care: 'It comes back by itself as soon as the care plan is paid. The payment is at the top of the app.',
+    na_h: (a) => `${a} is not available right now`, na_p: 'Everything else in the app works. The owner can see more in the app.', na_care: 'It comes back by itself as soon as the care plan is paid.', see: 'See the payment',
     records: 'Download my records', help: 'Message us', hello: (n) => `Hello Naim Automation Systems, this is about the care plan of ${n}.`,
   },
   sw: {
@@ -76,7 +76,7 @@ const WORDS = {
     error: 'M-Pesa haikukubali ombi. Jaribu tena baada ya dakika moja.', soon: 'Ombi limetumwa sasa hivi. Subiri kidogo, kisha ujaribu tena.', hour: 'Hayo ni maombi manne kwa saa hii. Subiri kidogo, au tutumie ujumbe WhatsApp.', day: 'Hayo ni maombi kumi leo. Tutumie ujumbe WhatsApp tukusaidie kulipa.',
     offline: 'Hakuna intaneti. Unganisha, kisha ujaribu tena.', nothing: 'Hakuna malipo yanayodaiwa tena.',
     h_paid: 'Imelipwa. Asante.', h_open: 'Imelipwa. App imefunguka.', code: (c) => `M-Pesa ${c}`, receipt: 'Pakua risiti', slip: 'Risiti', done: 'Sawa', enter: 'Fungua app', later: 'Baadaye', close: 'Funga',
-    na_h: (a) => `${a} haipatikani kwa sasa`, na_p: 'Mambo mengine yote kwenye app yanafanya kazi. Mwenye biashara anaweza kuona zaidi kwenye app.', na_care: 'Itarudi yenyewe mara tu huduma ikilipwa. Malipo yako juu ya app.',
+    na_h: (a) => `${a} haipatikani kwa sasa`, na_p: 'Mambo mengine yote kwenye app yanafanya kazi. Mwenye biashara anaweza kuona zaidi kwenye app.', na_care: 'Itarudi yenyewe mara tu huduma ikilipwa.', see: 'Ona malipo',
     records: 'Pakua rekodi zangu', help: 'Tuandikie', hello: (n) => `Habari Naim Automation Systems, ni kuhusu huduma ya ${n}.`,
   },
 }
@@ -256,7 +256,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   }
   const agentOff = () => [...(stop ? ['care'] : []), ...['ai', 'vps'].filter((k) => !on[k])]
   function fill(panel) {
-    const off = agentOff(), bills = off.filter((k) => k !== 'care'), html = !off.length ? '' : owner() && bills.length ? `<div class="past card">${dueHtml(bills)}</div>` : `<div class="off">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().na_h(helper()))}</h2><p>${owner() ? W().na_care : W().na_p}</p></div>`
+    const off = agentOff(), bills = off.filter((k) => k !== 'care'), html = !off.length ? '' : owner() && bills.length ? `<div class="past card">${dueHtml(bills)}</div>` : `<div class="off">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().na_h(helper()))}</h2><p>${owner() ? W().na_care : W().na_p}</p>${owner() ? `<button class="link" data-do="look">${W().see}</button>` : ''}</div>`
     const key = html.replace(/--gone:-\d+s/, '')
     if (panel.said !== key) { panel.said = key; panel.innerHTML = html }
   }
