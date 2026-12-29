@@ -50,7 +50,6 @@ export const sw: Dict = {
   try_again: 'Jaribu tena',
   see_all: 'Ona zote',
   open_it: 'Fungua',
-  open_full: 'Fungua skrini nzima',
   undo: 'Rudisha',
   undone: 'Imerudishwa',
   add: 'Ongeza',

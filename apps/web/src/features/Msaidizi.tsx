@@ -1,5 +1,5 @@
-// The assistant (section 9), shown as the Fruit Agent (D37): talk or type, and it writes it down. The same conversation
-// shows on this page and in the floating button's sheet.
+// The assistant (section 9), shown as the Fruit Agent (D37): talk or type, and it writes it down. It opens from the
+// raised button in the middle of the bottom bar (D57).
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUp, Mic, RotateCcw, Square, Volume2, VolumeX } from 'lucide-react';
@@ -106,13 +106,6 @@ function Composer({ start }: { start?: boolean }) {
 /** Switched off by Naim (D56): why, in place of the conversation. */
 const Off = () => <div ref={care.paused} />;
 
-/** The conversation inside the floating button's sheet. */
-export const ChatPanel = () => (useAgentOn() ? <SheetTalk /> : <Off />);
-function SheetTalk() {
-  useOpening();
-  return <div className="flex flex-col gap-3"><div className="max-h-[52dvh] min-h-[30dvh] overflow-y-auto"><Messages /></div><Composer /></div>;
-}
-
 export function Msaidizi() {
   const t = useT();
   return useAgentOn() ? <Conversation /> : <Page title={t.hermes}><Off /></Page>;
@@ -127,7 +120,7 @@ function Conversation() {
   const [aloud, setAloud] = useState(on);
   const [start, setStart] = useState(false);
   useOpening();
-  useBar(82);
+  useBar(102);
   useEffect(() => { setSpeaking(aloud); return () => { setSpeaking(false); hush(); }; }, [aloud]);
   useEffect(() => { if (intent === 'voice') { setStart(true); clearIntent(); } }, [intent]);
   return (

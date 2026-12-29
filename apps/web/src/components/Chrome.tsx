@@ -1,10 +1,10 @@
-// The frame (ported from the Water System): a slim header with the client's name; the tabs Today, Sell, Stock, Debts,
-// Assistant and More; and three floating buttons in the thumb zone: the Fruit Agent, the menu (every screen) and "+" (quick
-// actions). The buttons step aside while a page shows its own bottom bar that needs the room (Sell's basket).
+// The frame (ported from the Water System): a slim header with the client's name; the tabs Today, Sell, the Fruit Agent
+// raised in the middle as in the Hotel System, Stock and Debts; and two floating buttons in the thumb zone: the menu (every
+// screen) and "+" (quick actions). They step aside while a page shows its own bottom bar that needs the room (Sell's basket).
 import { useEffect, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Apple, BarChart3, Bell, ChevronRight, CloudOff, HandCoins, Home, LayoutGrid, Lock as LockIcon, LogOut, Maximize2, Menu, Mic, NotebookPen, Package, Plus, Printer, RefreshCw,
+  Apple, BarChart3, Bell, ChevronRight, CloudOff, HandCoins, Home, LayoutGrid, Lock as LockIcon, LogOut, Menu, Mic, NotebookPen, Package, Plus, Printer, RefreshCw,
   Settings, ShieldCheck, ShoppingBasket, Store, Trash2, Truck, UserCog, Users, Wallet, X,
 } from 'lucide-react';
 import { alerts, isUnpaid, type Action } from '@fruit/shared';
@@ -15,8 +15,7 @@ import { useDialogFocus } from '@/lib/focus';
 import { Wordmark } from '@/brand/Logo';
 import { LiquidBar } from './LiquidBar';
 import { HermesIcon, MpesaIcon, WhatsAppIcon } from './ServiceIcons';
-import { Page, Pill, Sheet, cx } from './ui';
-import { ChatPanel } from '@/features/Msaidizi';
+import { Page, Pill, cx } from './ui';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 type Icon = ComponentType<{ className?: string; size?: number }>;
@@ -85,14 +84,16 @@ export function useLinks(): Link[] {
   ];
   return user ? all.filter((l) => !l.need || [l.need].flat().some(can)) : [];
 }
-const TABS: Screen[] = ['leo', 'uza', 'stoo', 'madeni', 'msaidizi'];
-/** The tabs in swipe order. A rider has Orders, Assistant and More. */
+/** The tabs in swipe order, the Fruit Agent in the middle. A rider has Orders, the agent and More; the others open the rest
+ *  from the menu button. */
+const TABS: Screen[] = ['leo', 'uza', 'msaidizi', 'stoo', 'madeni'];
 export function useTabs(): Link[] {
   const t = useT();
   const user = useUser();
   const links = useLinks();
-  const tabs = user?.role === 'delivery' ? (['oda', 'msaidizi'] as Screen[]) : TABS;
-  return [...links.filter((l) => tabs.includes(l.s)), { s: 'zaidi', label: t.tab_zaidi, icon: LayoutGrid }];
+  const more: Link = { s: 'zaidi', label: t.tab_zaidi, icon: LayoutGrid };
+  const tabs: Screen[] = user?.role === 'delivery' ? ['oda', 'msaidizi', 'zaidi'] : TABS;
+  return tabs.flatMap((s) => (s === 'zaidi' ? more : links.find((l) => l.s === s)) ?? []);
 }
 
 export function BottomNav() {
@@ -107,8 +108,8 @@ export function BottomNav() {
   return (
     <LiquidBar
       label={t.menu} className="no-print" onSelect={go}
-      current={tabs.some((x) => x.s === screen) ? screen : 'zaidi'}
-      items={tabs.map(({ s, icon, label }) => { const I = icon as Icon; return { id: s, label, icon: <I size={23} /> }; })}
+      current={tabs.find((x) => x.s === screen)?.s ?? tabs.find((x) => x.s === 'zaidi')?.s ?? null}
+      items={tabs.map(({ s, icon, label }) => { const I = icon as Icon; const agent = s === 'msaidizi'; return { id: s, label, raised: agent, icon: <I size={agent ? 48 : 23} /> }; })}
     />
   );
 }
@@ -212,7 +213,7 @@ function SidePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
-/** The three floating buttons and what they open. */
+/** The two floating buttons and what they open. */
 /** Reading down a list needs the whole width, so the buttons leave while it scrolls down and return on the way up. */
 function useAway(screen: Screen) {
   const [away, setAway] = useState(false);
@@ -232,7 +233,6 @@ export function FloatingStack() {
   const go = useApp((s) => s.go);
   const [menu, setMenu] = useState(false);
   const [fab, setFab] = useState(false);
-  const [agent, setAgent] = useState(false);
   useEffect(() => { setFab(false); setMenu(false); }, [screen]);
   useBackClose(fab, () => setFab(false));
   const actions = ([
@@ -251,12 +251,6 @@ export function FloatingStack() {
   return (
     <>
       <AnimatePresence>{fab && <motion.button aria-label={t.close} className="fixed inset-0 z-40 bg-black/75" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setFab(false)} />}</AnimatePresence>
-      {!hidden && !chat && (
-        <motion.button whileTap={{ scale: 0.92 }} onClick={() => setAgent(true)} aria-label={t.hermes} animate={{ opacity: fab ? 0 : 1 }}
-          className={cx('stack-agent no-print fixed right-3 z-40 grid h-[52px] w-[52px] place-items-center rounded-full border border-rule bg-[var(--surface-2)] shadow-2', fab && 'pointer-events-none')}>
-          <HermesIcon className="h-9 w-9" />
-        </motion.button>
-      )}
       {!hidden && (
         <motion.button type="button" onClick={() => setMenu(true)} aria-label={t.menu} aria-expanded={menu} whileTap={{ scale: 0.92 }} animate={{ opacity: fab ? 0 : 1 }}
           className={cx('no-print fixed right-3 z-40 grid h-[52px] w-[52px] place-items-center rounded-panel border border-rule bg-[var(--surface-2)] text-ink shadow-2', chat ? 'stack-fab' : 'stack-menu', fab && 'pointer-events-none')}>
@@ -279,10 +273,6 @@ export function FloatingStack() {
         </div>
       )}
       <SidePanel open={menu} onClose={() => setMenu(false)} />
-      <Sheet open={agent} onClose={() => setAgent(false)} label={t.hermes} title={<span className="flex items-center gap-2"><HermesIcon className="h-7 w-7" />{t.hermes}</span>}>
-        <button onClick={() => { setAgent(false); go('msaidizi'); }} className="-mt-2 mb-2 ml-auto flex min-h-[44px] items-center gap-1.5 text-s14 font-semibold text-dim"><Maximize2 size={14} />{t.open_full}</button>
-        <ChatPanel />
-      </Sheet>
     </>
   );
 }

@@ -62,7 +62,7 @@ export function Uza() {
   const items = [...basket.values()];
   const total = sum(items, (i) => priceLine(data, i).line_kes);
   const count = sum(items, (i) => i.qty ?? 1);
-  useBar(items.length ? 146 : 0, true);
+  useBar(items.length ? 166 : 0, true);
 
   const put = (tile: Tile, qty: number) => { const m = new Map(basket); if (qty > 0) m.set(tile.key, { price_item_id: tile.item.id, batch_id: tile.down ? tile.batch?.id : null, qty, tile }); else m.delete(tile.key); setBasket(m); };
   const tap = (tile: Tile) => {
@@ -137,7 +137,7 @@ export function Uza() {
       )}
 
       {!!items.length && (
-        <div className="above-tabs sheet-in no-print fixed inset-x-0 z-40 rounded-t-sheet border-t border-rule bg-[var(--surface-2)] px-3 pb-3 pt-3 shadow-3" data-testid="basket">
+        <div className="above-tabs sheet-in no-print fixed inset-x-0 z-[29] rounded-t-sheet border-t border-rule bg-[var(--surface-2)] px-3 pb-3 pt-3 shadow-3" data-testid="basket">
           <div className="mx-auto max-w-[520px]">
             <Segmented label={t.how_paid} value={method} onChange={setMethod} options={[
               { value: 'cash', label: t.cash, icon: <Banknote size={18} className="max-[379px]:hidden" /> }, { value: 'mpesa', label: t.mpesa, icon: <span className="grid h-6 place-items-center rounded bg-white px-0.5"><MpesaIcon className="h-5 w-5" /></span> },

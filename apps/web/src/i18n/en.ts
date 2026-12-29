@@ -47,7 +47,6 @@ export const en = {
   try_again: 'Try again',
   see_all: 'See all',
   open_it: 'Open',
-  open_full: 'Open full screen',
   undo: 'Undo',
   undone: 'Undone',
   add: 'Add',

@@ -60,7 +60,8 @@ kickoff, and the build reads it from the business profile.
    voice (Edge TTS `en-KE-ChilembaNeural`); Kiswahili stays as the second language in Settings (`i18n/en.ts` is the
    default, `sw.ts` stays complete). The assistant answers in English and mirrors the person if they speak Kiswahili
    or Sheng: the Swahili number, quantity and time parsers (Appendix C) stay, for understanding. Bottom tabs: **Today,
-   Sell, Stock, Debts, Assistant**, everything else under **More** (the Water System's names). Feature folders may
+   Sell, Fruit Agent (raised, in the middle), Stock, Debts**, everything else under the menu button, as in the Hotel System
+   (the founder, 29 Dec 2026, DECISIONS D57); a rider has Orders, Fruit Agent and More. Feature folders may
    keep their section 5 names. The assistant is shown as **Fruit Agent** in both
    languages, with the Hermes Agent icon as its face (the founder, 28 Dec 2026, DECISIONS D37).
 2. **Black and orange, dark first** (replaces the tokens of 11.3; dark is the default, light is the option for full
