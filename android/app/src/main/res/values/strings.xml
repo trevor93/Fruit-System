@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">FruitPhil</string>
+    <string name="offline_title">Connect once to begin</string>
+    <string name="offline_body">The first opening needs the internet. After that the app works with no connection at all.</string>
+    <string name="retry">Try again</string>
+    <string name="downloading">Downloading %1$s</string>
+    <string name="channel_alerts">Fruit Agent</string>
+    <string name="channel_alerts_about">Reminders, and what the Fruit Agent noticed for you.</string>
+    <string name="channel_urgent">Payments and orders</string>
+    <string name="channel_urgent_about">Money that came in and orders that wait. Vibrates longer.</string>
+    <string name="alarm_channel">Alarms</string>
+    <string name="alarm_channel_about">The alarms of your calendar. They ring loud until you answer.</string>
+    <string name="alarm_stop">Stop</string>
+    <string name="alarm_snooze">Ring again in 10 minutes</string>
+    <string name="alarm_got">Done</string>
+    <string name="alarm_missed">Not answered</string>
+    <string name="alarm_missed_body">The alarm rang for ten minutes. Tap to open your calendar.</string>
+    <string name="alarm_snoozed">It rings again at %1$s.</string>
+    <string name="update_downloading">Getting the new version</string>
+    <string name="update_allow">Allow updates from this app, then tap Update again.</string>
+    <string name="update_failed">The update did not download. Check the internet and tap Update again.</string>
+    <string name="file_saved">Saved in Downloads: %1$s</string>
+</resources>

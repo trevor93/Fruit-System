@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">FruitPhil</string>
+    <string name="offline_title">Unganisha mara moja kuanza</string>
+    <string name="offline_body">Ufunguzi wa kwanza unahitaji mtandao. Baada ya hapo app inafanya kazi bila mtandao kabisa.</string>
+    <string name="retry">Jaribu tena</string>
+    <string name="downloading">Inapakua %1$s</string>
+    <string name="channel_alerts">Fruit Agent</string>
+    <string name="channel_alerts_about">Vikumbusho, na alichokiona Fruit Agent.</string>
+    <string name="channel_urgent">Malipo na oda</string>
+    <string name="channel_urgent_about">Pesa iliyoingia na oda zinazosubiri. Hutetemeka zaidi.</string>
+    <string name="alarm_channel">Kengele</string>
+    <string name="alarm_channel_about">Kengele za kalenda yako. Zinalia hadi ujibu.</string>
+    <string name="alarm_stop">Zima</string>
+    <string name="alarm_snooze">Ilie tena baada ya dakika 10</string>
+    <string name="alarm_got">Tayari</string>
+    <string name="alarm_missed">Haikujibiwa</string>
+    <string name="alarm_missed_body">Kengele ililia dakika kumi. Bonyeza kufungua kalenda yako.</string>
+    <string name="alarm_snoozed">Italia tena saa %1$s.</string>
+    <string name="update_downloading">Inaleta toleo jipya</string>
+    <string name="update_allow">Ruhusu app hii kusasisha, kisha bonyeza Sasisha tena.</string>
+    <string name="update_failed">Toleo halikupakuliwa. Angalia mtandao na ubonyeze Sasisha tena.</string>
+    <string name="file_saved">Imehifadhiwa kwenye Downloads: %1$s</string>
+</resources>

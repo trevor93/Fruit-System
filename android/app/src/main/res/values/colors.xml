@@ -1,0 +1,7 @@
+<resources>
+    <color name="app_bg">#000000</color>
+    <color name="app_accent">#FF7A00</color>
+    <color name="app_ink">#F5EFE6</color>
+    <color name="app_dim">#A79E90</color>
+    <color name="app_card">#1F1B18</color>
+</resources>

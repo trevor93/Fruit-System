@@ -73,7 +73,7 @@ export function readMore(input: string, o: Known): ToolCall | null {
   const vocab = o.vocab ?? BASE_VOCAB;
   const nums = findNumbers(t);
   const last = nums[nums.length - 1]?.value;
-  const question = /\?\s*$/.test(text) || /^(what|who|how|when|which|is|are|do|does|did|can|has|have|nini|nani|lini|je|ngapi)\b|\b(nini|nani|ngapi|gani|lini)$/.test(t);
+  const question = /\?\s*$/.test(text) || /^(what|who|how|when|which|is|are|do|does|did|can|has|have|nini|nani|lini|je|ngapi)\b(?! not| ?n[o']?t\b|'t)|\b(nini|nani|ngapi|gani|lini)$/.test(t);
   const person = nameIn(text, o.staff);
   const customer = nameIn(text, o.customers);
 

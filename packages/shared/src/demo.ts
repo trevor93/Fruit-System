@@ -179,6 +179,7 @@ export function makeDemo(now = new Date(), days = 45): FruitData {
   // People who came often have had their gifts, all but the one who comes most: hers is ready today.
   const often = customerFacts(d, today).filter((f) => f.ready);
   for (const [i, f] of often.slice(1).entries()) d = E.giveReward(d, O(at(addDays(today, -Math.max(1, Math.round(((2 + i * 3) % 9) * 30 / f.visits_30))), '12:00')), { customer_id: f.customer.id, gift: 'a free fruit cup', visits: 10 });
+  for (const f of customerFacts(d, today).slice(1).filter((x) => x.ready)) d = E.giveReward(d, O(at(addDays(today, -3), '12:00')), { customer_id: f.customer.id, gift: 'a free fruit cup', visits: 10 });
   const ask = (day: string): Actor => ({ ...O(at(day, '08:00')), kind: 'assistant' });
   const named = (n: string) => d.customers.find((c) => c.name === n)?.id as ID;
   d = E.patch(d, 'customers', named('Mama Achieng'), { favourite: true, nickname: 'Mama A' });

@@ -53,7 +53,7 @@ const SENTENCES: Array<[string, string, Record<string, unknown>?]> = [
   // M-Pesa
   ['Who paid today?', 'list_payments', { period: 'today' }], ['nani amelipa leo', 'list_payments'], ['Show me the M-Pesa payments', 'list_payments'], ['The 200 from Peris was for mangoes', 'describe_payment', { amount_kes: 200 }], ['Which payments are waiting?', 'describe_payment'], ['Set the payment aside, it is not ours', 'set_aside_payment'],
   // The staff
-  ["Don't let Asha sell on credit", 'set_permission', { actions: ['debt_record'], allow: false }], ['Asha asiuze kwa deni', 'set_permission', { actions: ['debt_record'], allow: false }], ['Let Brian see the money', 'set_permission', { actions: ['see_money'], allow: true }], ['Asha can no longer count the stock', 'set_permission', { actions: ['count'], allow: false }], ['What can Asha do?', 'list_staff'], ['Who works here?', 'list_staff'],
+  ["Don't let Asha sell on credit", 'set_permission', { actions: ['debt_record'], allow: false }], ['Do not let Asha sell on credit', 'set_permission', { actions: ['debt_record'], allow: false }], ['Can Asha sell on credit?', 'list_staff'], ['Asha asiuze kwa deni', 'set_permission', { actions: ['debt_record'], allow: false }], ['Let Brian see the money', 'set_permission', { actions: ['see_money'], allow: true }], ['Asha can no longer count the stock', 'set_permission', { actions: ['count'], allow: false }], ['What can Asha do?', 'list_staff'], ['Who works here?', 'list_staff'],
   ['Add Juma as a seller with pin 4321', 'add_staff', { name: 'Juma', role: 'seller', pin: '4321' }], ['Hire a new rider called Peter Otieno', 'add_staff', { name: 'Peter Otieno', role: 'delivery' }], ['Switch off Brian', 'set_staff', { active: false }], ['Make Musa a seller', 'set_staff', { role: 'seller' }], ["Change Asha's pin to 9090", 'set_pin', { pin: '9090' }], ['Who sold the most this week?', 'staff_sales'], ['How much did Asha sell today?', 'staff_sales'],
   // Settings, licences, pages
   ['We open at 6', 'set_business', { open: '06:00' }], ['We close at 8', 'set_business', { close: '20:00' }], ['Our till number is 5551234', 'set_business', { till: '5551234' }], ['My target margin is 35 percent', 'set_setting', { key: 'target_margin_pct', value: 35 }], ['Turn on receipts', 'set_setting', { value: true }], ['Delivery to Kilimani is 150', 'set_zone_fee'], ['Start selling pears at 40 each', 'add_fruit', { fruit: 'Pear', price_kes: 40 }],
@@ -169,6 +169,12 @@ describe('M-Pesa records itself, and the agent asks what was bought', () => {
     expect(s).toMatchObject({ amount_kes: 200, mpesa_status: 'confirmed', mpesa_txn_id: t.id });
     expect(a.d.sale_lines.filter((l) => l.sale_id === s.id).map((l) => [l.label, l.qty_items])).toEqual([['Mango heap of 4', 2]]);
     expect(a.last.text).toContain('Next: KSh 200 from Peris Demo');
+  });
+  it('while a payment waits, every other sentence still does its own work', () => {
+    const other: Array<[string, string]> = [['Nimeuza fungu mbili za embe', 'record_sale'], ['Sold two heaps of mango cash', 'record_sale'], ['mwambie Mama Achieng kwamba embe zimefika', 'message_customer'], ['Asha asiuze kwa deni', 'set_permission'], ['Six mangoes spoiled', 'record_spoilage'], ['How many mangoes are left?', 'get_stock'], ['Bought 2 crates of mangoes for 3000', 'record_purchase'], ['mark down the mangoes to 20', 'mark_down'], ['remind me to buy mangoes tomorrow at 5am', 'book_event']];
+    for (const [text, tool] of other) expect(interpret(text, { ...knownOf(demo, as()), focus: { txn: 'TLK4X8Y2Z1', at: now.getTime() } }).call.tool, text).toBe(tool);
+    for (const text of ['mangoes', 'embe', 'two heaps of mango', 'she bought mangoes', 'it was for bananas and 2 mangoes', 'alinunua embe', 'fungu mbili za embe', 'zilikuwa ndizi']) expect(interpret(text, { ...knownOf(demo, as()), focus: { txn: 'TLK4X8Y2Z1', at: now.getTime() } }).call.tool, text).toBe('describe_payment');
+    for (const text of ['it was for his debt', 'deni lake', "Baba Kevin's debt"]) expect(interpret(text, { ...knownOf(demo, as()), focus: { txn: 'TLK4X8Y2Z1', at: now.getTime() } }).call.tool, text).toBe('match_payment');
   });
   it('another price than the tiles is asked about, then written as it was paid', () => {
     const a = chat([SMS('TLK4X8Y2Z1', '200.00'), 'it was three mangoes', 'yes']);

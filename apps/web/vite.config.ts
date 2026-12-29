@@ -12,7 +12,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt', // lib/update.ts chooses the moment
-      includeAssets: ['icon-64.png', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['icon-64.png', 'status-96.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'FruitPhil', short_name: 'FruitPhil', description: 'Sell, buy and count fruit, waste less, and know who owes you.', lang: 'en',
         theme_color: '#000000', background_color: '#000000', display: 'standalone', start_url: '/',
@@ -23,7 +23,7 @@ export default defineConfig({
         ],
       },
       // clientsClaim: the first visit works without a network too, before the page is opened a second time.
-      workbox: { clientsClaim: true, globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/\.netlify\//], globIgnores: ['downloads/**'] },
+      workbox: { clientsClaim: true, globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2,mp3}'], navigateFallback: '/index.html', navigateFallbackDenylist: [/^\/api\//, /^\/downloads\//, /^\/\.netlify\//], globIgnores: ['downloads/**'] },
     }),
   ],
   build: { target: 'es2020', chunkSizeWarningLimit: 700, outDir: demo ? 'dist-demo' : 'dist' },

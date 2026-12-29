@@ -1,6 +1,6 @@
 // Debts (section 8 item 8): who owes what, oldest first in colour. Swipe a row right to take a payment, left to write a
 // reminder; tap it for the whole story.
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Banknote, HandCoins, MessageCircle, Phone, Plus } from 'lucide-react';
 import { addDebt, balances, creditCheck, debtors, draftMessage, kes, lineText, recordPayment, reminderText, sum, telLink, waLink, type AgeBucket, type CreditRow, type Customer, type Debtor, type PayMethod } from '@fruit/shared';
 import { Avatar } from '@/components/Chrome';
@@ -65,7 +65,7 @@ function DebtRow({ d, onOpen, onPay, onRemind }: { d: Debtor; onOpen: () => void
   );
 }
 
-export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit }: { id: string | null; onClose: () => void; onPay: (id: string) => void; onRemind?: (d: Debtor) => void; onEdit?: (c: Customer) => void }) {
+export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit, top }: { id: string | null; onClose: () => void; onPay: (id: string) => void; onRemind?: (d: Debtor) => void; onEdit?: (c: Customer) => void; top?: ReactNode }) {
   const t = useT();
   const lang = useApp((s) => s.lang);
   const data = useApp((s) => s.data);
@@ -80,6 +80,7 @@ export function CustomerSheet({ id, onClose, onPay, onRemind, onEdit }: { id: st
   const what = (l: CreditRow) => (l.order_id ? data.orders.find((o) => o.id === l.order_id)?.code ?? t.order : l.note || data.sale_lines.filter((x) => l.sale_id && x.sale_id === l.sale_id).map((x) => lineText(data, x, lang)).join(', ') || t.on_credit);
   return (
     <Sheet open onClose={onClose} title={c.name} footer={<div className="grid grid-cols-2 gap-2">{d && onRemind && can('reminders') ? <Btn tone="plain" onClick={() => onRemind(d)}><WhatsAppIcon className="h-5 w-5" />{t.remind}</Btn> : onEdit ? <Btn tone="plain" onClick={() => onEdit(c)}>{t.edit}</Btn> : <span />}<Btn tone="leaf" disabled={bal <= 0} onClick={() => onPay(c.id)}>{t.pay}</Btn></div>}>
+      {top}
       <div className="flex items-end justify-between gap-3"><div><p className="text-s14 text-dim">{t.balance}</p><p className={cx('narrow text-s40 font-extrabold', bal > 0 ? 'text-rot' : 'text-leaf')}>{kes(bal)}</p></div>
         {c.phone && <a href={telLink(c.phone)} className="press grid h-12 w-12 place-items-center rounded-full border border-rule bg-surface" aria-label={t.call(c.name)}><Phone size={20} /></a>}</div>
       {(c.location_text || c.landmark) && <p className="mt-1 text-s14 text-dim">{[c.location_text, c.landmark].filter(Boolean).join(', ')}</p>}

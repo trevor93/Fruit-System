@@ -19,6 +19,10 @@ import { Madeni } from '@/features/Madeni';
 import { Oda } from '@/features/Oda';
 import { Msaidizi } from '@/features/Msaidizi';
 import { OrderPage } from '@/features/OrderPage';
+import { Live } from '@/features/Live';
+import { AgentRunner } from '@/components/AgentRunner';
+import { AlarmCenter } from '@/components/AlarmCenter';
+import { follow } from '@/lib/link';
 
 const page = (load: () => Promise<Record<string, unknown>>, name: string) => lazy(async () => ({ default: (await load())[name] as ComponentType }));
 const office = () => import('@/features/Office');
@@ -29,9 +33,9 @@ const SCREENS: Record<Screen, { is: ComponentType; need?: Action[] }> = {
   msaidizi: { is: Msaidizi }, zaidi: { is: More }, nunua: { is: Nunua, need: ['buy'] }, upotevu: { is: Upotevu, need: ['spoil'] }, funga: { is: Funga, need: ['close_own'] },
   oda: { is: Oda, need: ['orders', 'orders_own'] }, wasambazaji: { is: page(office, 'Wasambazaji'), need: ['suppliers'] }, matumizi: { is: page(office, 'Matumizi'), need: ['expenses'] },
   mpesa: { is: page(() => import('@/features/Mpesa'), 'Mpesa'), need: ['reconcile'] }, ripoti: { is: page(() => import('@/features/Ripoti'), 'Ripoti'), need: ['reports'] },
-  leseni: { is: page(office, 'Leseni'), need: ['compliance'] }, wateja: { is: page(people, 'Wateja'), need: ['customers'] }, wafanyakazi: { is: page(people, 'Wafanyakazi'), need: ['staff_admin'] },
+  leseni: { is: page(office, 'Leseni'), need: ['compliance'] }, wateja: { is: page(() => import('@/features/Customers'), 'Wateja'), need: ['customers'] }, wafanyakazi: { is: page(people, 'Wafanyakazi'), need: ['staff_admin'] },
   mipangilio: { is: page(() => import('@/features/Mipangilio'), 'Mipangilio') }, printables: { is: page(() => import('@/features/Printables'), 'Printables'), need: ['settings'] },
-  outbox: { is: page(people, 'Outbox'), need: ['reminders'] }, arifa: { is: page(office, 'Arifa') },
+  outbox: { is: page(people, 'Outbox'), need: ['reminders'] }, arifa: { is: page(office, 'Arifa') }, kalenda: { is: page(() => import('@/features/Kalenda'), 'Kalenda') },
 };
 
 export function App() {
@@ -81,6 +85,8 @@ function Shell() {
     dir.current = a >= 0 && b >= 0 ? (b > a ? 'next' : 'prev') : null;
     prev.current = screen;
   }
+  const recalled = useApp((x) => x.recalled);
+  useEffect(follow, [recalled]);
   useEffect(() => { window.scrollTo(0, 0); }, [screen]);
   const need = SCREENS[screen].need;
   const s: Screen = !need || need.some((x) => canUser(user, x)) ? screen : user.role === 'delivery' ? 'oda' : 'leo';
@@ -108,6 +114,9 @@ function Shell() {
       </main>
       <FloatingStack />
       <BottomNav />
+      <AgentRunner />
+      <AlarmCenter />
+      <Live />
     </div>
   );
 }

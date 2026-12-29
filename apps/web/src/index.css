@@ -99,7 +99,7 @@ input[type='range']::-moz-range-thumb { width: 24px; height: 24px; border-radius
 .lbar {
   z-index: 30; --lb-max: 520px;
   --lb-glass: 20, 18, 16; --lb-accent: 255, 122, 0; --lb-ink: var(--ink); --lb-dim: #B8AFA1; --lb-on: #FF9233;
-  --lb-badge: #FF7A00; --lb-on-badge: #000; --lb-raised: #FF7A00; --lb-on-raised: #000; --lb-focus: var(--focus);
+  --lb-badge: #D93A2F; --lb-on-badge: #fff; --lb-raised: #FF7A00; --lb-on-raised: #000; --lb-focus: var(--focus);
 }
 .lbar-item[data-raised] .lbar-tx { max-width: none; overflow: visible; } /* the agent's whole name on small phones; its neighbours' words are short */
 [data-theme='light'] .lbar { --lb-glass: 255, 255, 255; --lb-dim: var(--ink-dim); --lb-on: #9A3412; }

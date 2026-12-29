@@ -1,11 +1,13 @@
 // Small building blocks: the Naim design system's own parts (the nm- classes, naim/naim.css) with this app's behaviour.
 // Targets at least 48 px; primary actions sit low on the screen.
 import { useEffect, type ReactNode } from 'react';
-import { AlertTriangle, Check, ChevronLeft, Delete, Leaf, Minus, Plus, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronLeft, Delete, Leaf, Mic, Minus, Plus, X } from 'lucide-react';
 import { useBackClose } from '@/lib/backstack';
 import { useDialogFocus } from '@/lib/focus';
+import { useAgentOn } from '@/lib/care';
 import { useApp } from '@/lib/store';
 import { useT } from '@/i18n';
+import { HermesIcon } from './ServiceIcons';
 
 export function cx(...c: Array<string | false | null | undefined>) { return c.filter(Boolean).join(' '); }
 
@@ -134,6 +136,21 @@ export function Pill(p: { children: ReactNode; tone?: Tone; className?: string }
   return <span className={cx('inline-flex min-h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-[13px] font-semibold leading-4', toneTint[tone], toneText[tone], p.className)}>{p.children}</span>;
 }
 
+/** Under the title of the working pages: a sentence that does this page's work, so nobody has to do it by hand. */
+function AskRow() {
+  const t = useT();
+  const say = useApp((s) => (t.asks as Record<string, string>)[s.screen]);
+  const go = useApp((s) => s.go);
+  const on = useAgentOn();
+  if (!say || !on) return null;
+  return (
+    <button onClick={() => go('msaidizi', 'voice')} className="press no-print mt-3 flex min-h-[52px] w-full items-center gap-3 rounded-full border border-line bg-surface py-1.5 pl-2 pr-1.5 text-left">
+      <HermesIcon className="h-9 w-9 shrink-0" />
+      <span className="min-w-0 flex-1 text-[15px] leading-tight text-dim">{say}</span>
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-orange text-black"><Mic size={19} /></span>
+    </button>
+  );
+}
 /** A screen: title, a back arrow below the tabs, and the body. */
 export function Page(p: { title: string; sub?: ReactNode; children: ReactNode; back?: boolean; right?: ReactNode }) {
   const t = useT();
@@ -143,11 +160,12 @@ export function Page(p: { title: string; sub?: ReactNode; children: ReactNode; b
       <div className="flex min-h-[64px] items-center gap-1 pt-3">
         {p.back && <button aria-label={t.back} onClick={back} className="press -ml-3 grid h-12 w-12 shrink-0 place-items-center rounded-full"><ChevronLeft size={26} /></button>}
         <div className="min-w-0 flex-1">
-          <h1 className="wide text-[30px] font-extrabold leading-[1.1]">{p.title}</h1>
+          <h1 className={cx('wide font-extrabold leading-[1.1]', p.title.length > 10 && p.right ? 'text-[25px]' : 'text-[30px]')}>{p.title}</h1>
           {p.sub && <div className="mt-0.5 text-s16 text-dim">{p.sub}</div>}
         </div>
         {p.right}
       </div>
+      <AskRow />
       <div className="mt-4">{p.children}</div>
     </div>
   );

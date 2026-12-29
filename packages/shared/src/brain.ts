@@ -1,7 +1,7 @@
 // The Fruit Agent's short memory: what was just said gives "it", "her", "the same" and "make it five" their meaning, and
 // one breath can hold several tasks. Pure words in, tool calls out; `tools.ts` does the work.
 import { clean, nameIn, whenOf } from './intent-more';
-import { BASE_VOCAB, parseAmount, parseIntent, parseItems, payMethod, productIn, type Known, type Parsed, type ToolCall } from './intent';
+import { BASE_VOCAB, parseAmount, parseIntent, parseItems, payMethod, plain, productIn, type Known, type Parsed, type ToolCall } from './intent';
 import type { Focus } from './proactive';
 import { findNumbers } from './swnum';
 
@@ -81,9 +81,11 @@ export function interpret(input: string, o: Known = {}): Parsed {
   // The answer to "What did they buy?"
   if (f.txn) {
     if (/^(i )?(don'?t|do not) know|^(later|not now|skip|ask me later|leave it|baadaye|sijui|acha( kwanza)?|si sasa)\b/.test(t)) return as('later', {});
-    if (/\b(debt|deni|balance|what (he|she|they) owes?)\b/.test(t) && !said.length && t.split(' ').length <= 8) return as('match_payment', { code: f.txn, customer: nameIn(text, o.customers) ?? f.customer });
-    const own = /\b(sold|selling|meuza|cash|taslimu|credit|deni|spoil|threw|meoza|zimeoza|counted|nimehesabu|crates?|kreti|from|kutoka|left|zimebaki|price|bei|mark|punguza|how|what|which|who|ngapi|nini|remind|nikumbushe|order|oda|cups? made|made|tengeneza)\b/.test(t) || /\?/.test(input);
-    if (said.length && !own && !/\b(i|we) (bought|got)\b|(?:nime|tume)nunua/.test(t)) return as('describe_payment', { code: f.txn, items: said.map(clean), ...(nameIn(text, o.customers) ? { customer: nameIn(text, o.customers) } : {}) });
+    const payer = nameIn(text, o.customers);
+    if (t.split(' ').length <= 7 && /^(?:(?:it|that)(?:'s| is| was)\s+|for\s+|ni\s+|ilikuwa\s+|ya\s+)*(?:(?:his|her|their|the|a|an|old|paying|kulipa|la)\s+)*(?:[\w' ]+?\s+)?(?:debt|deni|balance)(?:\s+(?:lake|yake|la\s.+))?$/.test(t) && !said.length && !nameIn(text, o.staff)) return as('match_payment', { code: f.txn, customer: payer ?? f.customer });
+    // Nothing but fruit, how many, and who bought it: that is the answer. Any other word makes it another task.
+    const rest = (payer ? t.replace(payer.toLowerCase(), ' ') : t).replace(/\b(she|he|they|it|that|was|were|is|for|bought|took|got|some|only|just|yalikuwa|alinunua|walinunua|amenunua|wamenunua|alichukua|amechukua|ilikuwa|zilikuwa|ni|tu|yeye)\b/g, ' ').trim();
+    if (said.length && !said.some((i) => i.pack) && !/^(i |we )?(just )?bought\b/.test(t) && plain(rest, vocab) && !/\b(cash|taslimu|credit|deni|record|write|andika)\b|\?/.test(t)) return as('describe_payment', { code: f.txn, items: said.map(clean), ...(payer ? { customer: payer } : {}) });
     if (/^(the |her |his |their )?(usual|kawaida( yake)?)$/.test(t) && f.customer) return as('sell_usual', { customer: f.customer, method: 'mpesa' });
   }
   if (f.call && /^((put|take) (it|that|them) back|go back|as it was|rudisha( hiyo| hilo)?|irudishe|kama ilivyokuwa)$/.test(t)) return as('undo_last_action', {});

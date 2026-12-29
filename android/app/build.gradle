@@ -1,0 +1,63 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.naim.fruit'
+    compileSdk 35
+
+    defaultConfig {
+        // The app's identity on every phone: never change it. (Register this name in Firebase, project naim-apps, when pushes are wanted.)
+        applicationId 'app.naim.fruit'
+        minSdk 24
+        targetSdk 35
+        // Both go up with every new app, and apps/web/public/downloads/version.json says the same versionName: that is what the Update button reads.
+        versionCode 1
+        versionName '1.0.0'
+        // The site this app shows. Change it here (or pass -PappUrl=...) if the address changes.
+        buildConfigField 'String', 'APP_URL', "\"${project.findProperty('appUrl') ?: 'https://beth-water-system.netlify.app/'}\""
+    }
+
+    buildFeatures { buildConfig true }
+
+    signingConfigs {
+        release {
+            // From keystore.properties (never committed). See README.md.
+            def props = new Properties()
+            def f = rootProject.file('keystore.properties')
+            if (f.exists()) {
+                f.withInputStream { props.load(it) }
+                storeFile rootProject.file(props['storeFile'])
+                storePassword props['storePassword']
+                keyAlias props['keyAlias']
+                keyPassword props['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (rootProject.file('keystore.properties').exists()) signingConfig signingConfigs.release
+        }
+    }
+
+    // The app's own classes on Android's framework without a phone: ./gradlew testDebugUnitTest
+    testOptions { unitTests { includeAndroidResources = true } }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // One Kotlin stdlib version for everything AndroidX pulls in (otherwise duplicate classes).
+    implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.core:core-splashscreen:1.0.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation 'androidx.test:core:1.6.1'
+}

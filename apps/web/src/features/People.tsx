@@ -1,76 +1,16 @@
-// Customers, people who work here, and messages waiting for the owner (section 8 item 14, section 7.8).
-import { useEffect, useMemo, useState } from 'react';
-import { Camera, Contact, KeyRound, Plus, Search, Send, Smartphone, Trash2 } from 'lucide-react';
-import {
-  ACTION_GROUPS, allowedActions, balances, can as roleCan, canUser, findByName, kes, normalizePhone, saveCustomer, saveStaff, setMessage, waLink,
-  type Action, type Customer, type CustomerKind, type Role, type Staff,
-} from '@fruit/shared';
-import { useApp, useCan, useUser } from '@/lib/store';
-import { momentText, useBiz, useT } from '@/i18n';
+// People who work here and what each may do, and messages waiting for the owner (section 8 item 14, section 7.8).
+import { useEffect, useState } from 'react';
+import { Camera, KeyRound, Plus, Send, Smartphone, Trash2 } from 'lucide-react';
+import { ACTION_GROUPS, allowedActions, can as roleCan, canUser, normalizePhone, saveStaff, setMessage, waLink, type Action, type Role, type Staff } from '@fruit/shared';
+import { useApp, useUser } from '@/lib/store';
+import { momentText, useT } from '@/i18n';
 import { LIVE } from '@/lib/env';
 import { savePin, validPin } from '@/lib/pin';
 import { pickPhoto } from '@/lib/photo';
 import { Avatar } from '@/components/Chrome';
 import { PinPad } from '@/components/PinPad';
 import { WhatsAppIcon } from '@/components/ServiceIcons';
-import { CustomerSheet, PaymentSheet } from './Madeni';
-import { Btn, Card, Chips, Empty, Field, H2, List, Page, Pill, Row, Segmented, Sheet, Switch, cx, inputCls, numOf } from '@/components/ui';
-
-const KINDS: CustomerKind[] = ['regular', 'office', 'hotel', 'school', 'event', 'reseller', 'walk_in'];
-type Picked = Array<{ name?: string[]; tel?: string[] }>;
-export function Wateja() {
-  const t = useT();
-  const data = useApp((s) => s.data);
-  const act = useApp((s) => s.act);
-  const toast = useApp((s) => s.toast);
-  const can = useCan();
-  const b = useBiz();
-  const [q, setQ] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
-  const [pay, setPay] = useState<string | null>(null);
-  const [edit, setEdit] = useState<Partial<Customer> | null>(null);
-  const [paste, setPaste] = useState<string | null>(null);
-  const bal = useMemo(() => balances(data.credit_ledger), [data.credit_ledger]);
-  const rows = (q.trim() ? findByName(data.customers, q, (c) => [c.name, c.nickname]) : [...data.customers].sort((x, y) => x.name.localeCompare(y.name))).slice(0, 200);
-  const contacts = (navigator as unknown as { contacts?: { select: (p: string[], o: object) => Promise<Picked> } }).contacts;
-  const addMany = (people: Array<{ name: string; phone: string }>) => {
-    const known = new Set(data.customers.map((c) => c.phone).filter(Boolean));
-    const fresh = people.filter((p) => p.name.trim() && !(p.phone && known.has(normalizePhone(p.phone) ?? '-')));
-    if (!fresh.length) { toast(t.none_new, 'warn'); return; }
-    act((d, a) => fresh.reduce((x, p) => saveCustomer(x, a, { name: p.name.trim().slice(0, 60), phone: normalizePhone(p.phone) ?? '' }).data, d), t.added_n(fresh.length));
-  };
-  const save = () => { if (edit && act((d, a) => saveCustomer(d, a, { ...edit, name: edit.name?.trim(), phone: edit.phone ? normalizePhone(edit.phone) ?? edit.phone : '' }).data, t.saved)) setEdit(null); };
-  return (
-    <Page title={t.wateja} back right={<Btn onClick={() => setEdit({ name: '' })}><Plus size={18} />{t.add}</Btn>}>
-      <label className="relative mb-3 block"><span className="sr-only">{t.find_customer}</span><Search size={20} className="absolute left-3 top-3.5 text-dim" /><input type="search" className={cx(inputCls, 'pl-10')} placeholder={t.find_customer} value={q} onChange={(e) => setQ(e.target.value)} /></label>
-      {!data.customers.length ? <Empty text={t.no_customers} action={<Btn onClick={() => setEdit({ name: '' })}>{t.first_customer}</Btn>} /> : <List>{rows.map((c) => <Row key={c.id} icon={<Avatar name={c.name} size={40} tone="neutral" />} title={c.name} sub={[t[`ck_${c.kind}`], c.location_text].filter(Boolean).join(' · ')} value={(bal.get(c.id) ?? 0) > 0 ? kes(bal.get(c.id) ?? 0) : undefined} tone="rot" onClick={() => setOpen(c.id)} />)}</List>}
-      <div className="mt-4 grid gap-1">
-        {contacts && <Btn tone="quiet" onClick={() => void contacts.select(['name', 'tel'], { multiple: true }).then((r) => addMany(r.map((x) => ({ name: x.name?.[0] ?? '', phone: x.tel?.[0] ?? '' })))).catch(() => undefined)}><Contact size={18} />{t.from_contacts}</Btn>}
-        <Btn tone="quiet" onClick={() => setPaste('')}>{t.paste_list}</Btn>
-      </div>
-      {!edit && <CustomerSheet id={open} onClose={() => setOpen(null)} onPay={(id) => { setOpen(null); setPay(id); }} onEdit={(c) => { setOpen(null); setEdit(c); }} />}
-      <PaymentSheet id={pay} onClose={() => setPay(null)} />
-      {edit && (
-        <Sheet open onClose={() => setEdit(null)} title={edit.id ? t.edit : t.add_customer} footer={<Btn big className="w-full" disabled={!edit.name?.trim()} onClick={save}>{t.save}</Btn>}>
-          <div className="grid gap-4">
-            <Field label={t.name}><input className={inputCls} value={edit.name ?? ''} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-            <div className="grid grid-cols-2 gap-3"><Field label={t.nickname}><input className={inputCls} value={edit.nickname ?? ''} onChange={(e) => setEdit({ ...edit, nickname: e.target.value })} /></Field><Field label={t.phone}><input className={inputCls} inputMode="tel" value={edit.phone ?? ''} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field></div>
-            <Field label={t.kind} group><Chips label={t.kind} value={edit.kind ?? 'regular'} onChange={(kind) => setEdit({ ...edit, kind })} options={KINDS.map((k) => ({ value: k, label: t[`ck_${k}`] }))} /></Field>
-            <Field label={t.place}><input className={inputCls} value={edit.location_text ?? ''} onChange={(e) => setEdit({ ...edit, location_text: e.target.value })} /></Field>
-            <Field label={t.landmark}><input className={inputCls} value={edit.landmark ?? ''} onChange={(e) => setEdit({ ...edit, landmark: e.target.value })} /></Field>
-            {!!Object.keys(b.settings.zone_fees).length && <Field label={t.zone} group><Chips label={t.zone} value={edit.zone ?? null} onChange={(zone) => setEdit({ ...edit, zone })} options={Object.keys(b.settings.zone_fees).map((z) => ({ value: z, label: z }))} /></Field>}
-            {can('settings') && <Field label={t.credit_limit} hint={t.credit_limit_hint}><input className={cx(inputCls, 'num')} inputMode="numeric" placeholder="KSh 0" value={edit.credit_limit_kes || ''} onChange={(e) => setEdit({ ...edit, credit_limit_kes: numOf(e.target.value) })} /></Field>}
-          </div>
-        </Sheet>
-      )}
-      {paste !== null && (
-        <Sheet open onClose={() => setPaste(null)} title={t.paste_list} footer={<Btn big className="w-full" disabled={!paste.trim()} onClick={() => { addMany(paste.split('\n').map((l) => { const phone = /(\+?\d[\d\s-]{7,})/.exec(l)?.[1] ?? ''; return { phone, name: l.replace(phone, '').replace(/[,;\t]+/g, ' ').trim() }; })); setPaste(null); }}>{t.add}</Btn>}>
-          <Field label={t.paste_hint}><textarea className={cx(inputCls, 'min-h-[200px] py-3')} value={paste} onChange={(e) => setPaste(e.target.value)} placeholder={'Mama Achieng 0712 345 678\nBaba Kevin 0722 000 111'} /></Field>
-        </Sheet>
-      )}
-    </Page>
-  );
-}
+import { Btn, Card, Empty, Field, H2, List, Page, Pill, Row, Segmented, Sheet, Switch, inputCls } from '@/components/ui';
 
 const ALL: Action[] = ACTION_GROUPS.flatMap((g) => g.actions);
 export function Wafanyakazi() {

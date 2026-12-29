@@ -2,14 +2,15 @@
 // @fruit/shared; the rows it changed are saved on the phone at once and, on the live site, queued for the server.
 import { create } from 'zustand';
 import { allowedActions, businessDay, canUser, diff, emptyData, phoneLetter, undoLast, wordsOf, type Action, type Actor, type FruitData, type Lang, type Staff, type SyncOp } from '@fruit/shared';
-import type { ChatMsg } from './chat';
+import type { Talk } from '@fruit/shared';
+import { startAfter, type ChatMsg } from './chat';
 import { closeTopOverlay, nav, type NavState } from './backstack';
 import { getMeta, loadData, saveOps, setMeta, type Refused } from './db';
 import { LIVE } from './env';
 
 export type Screen =
   | 'leo' | 'uza' | 'stoo' | 'madeni' | 'msaidizi' | 'zaidi' | 'nunua' | 'upotevu' | 'funga' | 'oda' | 'wasambazaji' | 'matumizi' | 'mpesa' | 'ripoti'
-  | 'leseni' | 'wateja' | 'wafanyakazi' | 'mipangilio' | 'printables' | 'outbox' | 'arifa';
+  | 'leseni' | 'wateja' | 'wafanyakazi' | 'mipangilio' | 'printables' | 'outbox' | 'arifa' | 'kalenda';
 export type Theme = 'light' | 'dark';
 export type SyncState = 'local' | 'synced' | 'syncing' | 'pending' | 'offline';
 export interface Toast { id: number; text: string; tone: 'ok' | 'warn' | 'err'; undo?: () => void }
@@ -33,10 +34,20 @@ interface State {
   now: number;
   /** What a screen should open first ("new" on Orders opens the new-order sheet). */
   intent: string | null;
+  /** The conversation, kept on the phone for each person, and what the agent has in mind from it. */
   chat: ChatMsg[];
+  talk: Talk;
+  /** What the agent already brought up by itself, so nothing is said twice. */
+  told: string[];
+  /** The live session is open. */
+  live: boolean;
+  /** The agent answers aloud in the chat. */
+  aloud: boolean;
   sync: { state: SyncState; waiting: number };
   /** Changes the server did not accept. They stay here until someone sends them again or clears them. */
   refused: Refused[];
+  /** Whose conversation has been read back: nothing is brought up before that. */
+  recalled: string | null;
   addChat: (...m: ChatMsg[]) => void;
   patchChat: (id: number, p: Partial<ChatMsg>) => void;
   clearChat: () => void;
@@ -62,6 +73,14 @@ const myLetter = (d: FruitData): string => {
   return letter;
 };
 export const homeOf = (role?: string): Screen => (role === 'delivery' ? 'oda' : 'leo');
+const NO_TALK = { chat: [] as ChatMsg[], talk: { focus: {} } as Talk, told: [] as string[], live: false, recalled: null as string | null };
+/** Each person's conversation and what the agent already told them, read back when they come in. */
+async function recallTalk(id: string): Promise<void> {
+  const kept = await getMeta<{ chat: ChatMsg[]; talk: Talk; told: string[] }>(`talk:${id}`).catch(() => undefined);
+  if (useApp.getState().userId !== id) return;
+  if (kept) startAfter(kept.chat);
+  useApp.setState((s) => ({ ...(kept && !s.chat.length ? { chat: kept.chat, talk: kept.talk, told: kept.told } : {}), recalled: id }));
+}
 let toastId = 0;
 let saving: Promise<unknown> = Promise.resolve();
 /** Changes the phone's disk has not taken yet. A full phone keeps them here, and every later save tries them again. */
@@ -90,11 +109,16 @@ export const useApp = create<State>((set, get) => ({
   now: Date.now(),
   intent: null,
   chat: [],
+  talk: { focus: {} },
+  told: [],
+  live: false,
+  aloud: true,
   sync: { state: LIVE ? 'syncing' : 'local', waiting: 0 },
   refused: [],
-  addChat: (...m) => set((s) => ({ chat: [...s.chat, ...m].slice(-80) })),
+  recalled: null,
+  addChat: (...m) => set((s) => ({ chat: [...s.chat, ...m].slice(-120) })),
   patchChat: (id, p) => set((s) => ({ chat: s.chat.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
-  clearChat: () => set({ chat: [] }),
+  clearChat: () => set({ chat: [], talk: { focus: {} } }),
   actor: () => {
     const user = get().data.staff.find((x) => x.id === get().userId);
     return user ? { id: user.id, role: user.role, kind: 'staff', permissions: user.permissions, letter: myLetter(get().data) } : null;
@@ -134,12 +158,13 @@ export const useApp = create<State>((set, get) => ({
   signIn: (id) => {
     safe(() => sessionStorage.setItem(SESSION, id), undefined);
     const screen = homeOf(get().data.staff.find((x) => x.id === id)?.role);
-    set({ userId: id, screen, history: [], chat: [], intent: null });
+    set({ userId: id, screen, history: [], ...NO_TALK, aloud: get().data.businesses[0]?.settings.voice ?? true, intent: null });
+    void recallTalk(id);
     nav.restart(screen);
   },
   signOut: () => {
     safe(() => sessionStorage.removeItem(SESSION), undefined);
-    set({ userId: null, screen: 'leo', history: [], chat: [], intent: null });
+    set({ userId: null, screen: 'leo', history: [], ...NO_TALK, intent: null });
     nav.restart('leo');
   },
   setLang: (lang) => set({ lang }),
@@ -159,7 +184,7 @@ export async function boot(): Promise<void> {
   try {
     if (__DEMO__) {
       // The number goes up when the sample itself changes, so phones that already have today's take the new one.
-      const sample = `${businessDay(new Date())} v4`;
+      const sample = `${businessDay(new Date())} v5`;
       if ((await getMeta<string>('demo_day')) !== sample) {
         const { makeDemo } = await import('./demo');
         const { wipe } = await import('./db');
@@ -178,13 +203,20 @@ export async function boot(): Promise<void> {
     const screen = homeOf(user?.role);
     useApp.setState({ data, phase: ready ? 'ready' : 'enrol', userId: user?.id ?? null, screen, refused: (await getMeta<Refused[]>('refused')) ?? [] });
     nav.write(screen, 0, false);
+    if (user) void recallTalk(user.id);
     if (LIVE && ready) void import('./sync').then((m) => m.startSync());
   } catch {
     useApp.setState({ phase: 'error' });
   }
 }
 
+let keeping: ReturnType<typeof setTimeout> | undefined;
 useApp.subscribe((s, prev) => {
+  if (s.userId && s.recalled === s.userId && (s.chat !== prev.chat || s.talk !== prev.talk || s.told !== prev.told)) {
+    clearTimeout(keeping);
+    const id = s.userId;
+    keeping = setTimeout(() => { const n = useApp.getState(); if (n.userId === id) void setMeta(`talk:${id}`, { chat: n.chat.filter((m) => !m.waiting).slice(-120), talk: n.talk, told: n.told.slice(-400) }).catch(() => undefined); }, 400);
+  }
   if (s.lang !== prev.lang || s.theme !== prev.theme) safe(() => localStorage.setItem(PREFS, JSON.stringify({ lang: s.lang, theme: s.theme })), undefined);
 });
 

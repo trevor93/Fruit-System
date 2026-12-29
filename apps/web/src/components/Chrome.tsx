@@ -4,7 +4,7 @@
 import { useEffect, useState, type ComponentType } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Apple, BarChart3, Bell, ChevronRight, CloudOff, HandCoins, Home, LayoutGrid, Lock as LockIcon, LogOut, Menu, Mic, NotebookPen, Package, Plus, Printer, RefreshCw,
+  Apple, AudioLines, BarChart3, Bell, CalendarDays, ChevronRight, CloudOff, HandCoins, Home, LayoutGrid, Lock as LockIcon, LogOut, Menu, Mic, NotebookPen, Package, Plus, Printer, RefreshCw,
   Settings, ShieldCheck, ShoppingBasket, Store, Trash2, Truck, UserCog, Users, Wallet, X,
 } from 'lucide-react';
 import { alerts, isUnpaid, type Action } from '@fruit/shared';
@@ -13,6 +13,7 @@ import { useBiz, useT } from '@/i18n';
 import { useBackClose } from '@/lib/backstack';
 import { useDialogFocus } from '@/lib/focus';
 import { Wordmark } from '@/brand/Logo';
+import { useWaiting } from './AgentRunner';
 import { LiquidBar } from './LiquidBar';
 import { HermesIcon, MpesaIcon, WhatsAppIcon } from './ServiceIcons';
 import { Page, Pill, cx } from './ui';
@@ -67,6 +68,8 @@ export function useLinks(): Link[] {
     { s: 'stoo', label: t.tab_stoo, icon: Package, need: 'stock' },
     { s: 'madeni', label: t.tab_madeni, icon: NotebookPen, need: ['debt_record', 'debt_pay'] },
     { s: 'msaidizi', label: t.tab_msaidizi, icon: HermesIcon, brand: true },
+    { s: 'kalenda', label: t.kalenda, icon: CalendarDays },
+    { s: 'wateja', label: t.wateja, icon: Users, need: 'customers' },
     { s: 'oda', label: t.oda, icon: Truck, need: ['orders', 'orders_own'] },
     { s: 'nunua', label: t.nunua, icon: Store, need: 'buy' },
     { s: 'upotevu', label: t.upotevu, icon: Trash2, need: 'spoil' },
@@ -76,7 +79,6 @@ export function useLinks(): Link[] {
     { s: 'matumizi', label: t.matumizi, icon: Wallet, need: 'expenses' },
     { s: 'ripoti', label: t.ripoti, icon: BarChart3, need: 'reports' },
     { s: 'leseni', label: t.leseni, icon: ShieldCheck, need: 'compliance' },
-    { s: 'wateja', label: t.wateja, icon: Users, need: 'customers' },
     { s: 'wafanyakazi', label: t.wafanyakazi, icon: UserCog, need: 'staff_admin' },
     { s: 'outbox', label: t.outbox, icon: WhatsAppIcon, need: 'reminders', brand: true },
     { s: 'printables', label: t.printables, icon: Printer, need: 'settings' },
@@ -101,6 +103,7 @@ export function BottomNav() {
   const screen = useApp((s) => s.screen);
   const go = useApp((s) => s.go);
   const tabs = useTabs();
+  const waiting = useWaiting();
   useEffect(() => {
     document.documentElement.style.setProperty('--tab-h', '76px');
     return () => { document.documentElement.style.setProperty('--tab-h', '0px'); };
@@ -109,7 +112,7 @@ export function BottomNav() {
     <LiquidBar
       label={t.menu} className="no-print" onSelect={go}
       current={tabs.find((x) => x.s === screen)?.s ?? tabs.find((x) => x.s === 'zaidi')?.s ?? null}
-      items={tabs.map(({ s, icon, label }) => { const I = icon as Icon; const agent = s === 'msaidizi'; return { id: s, label, raised: agent, icon: <I size={agent ? 48 : 23} /> }; })}
+      items={tabs.map(({ s, icon, label }) => { const I = icon as Icon; const agent = s === 'msaidizi'; return { id: s, label, raised: agent, badge: agent && waiting ? waiting : undefined, icon: <I size={agent ? 48 : 23} /> }; })}
     />
   );
 }
@@ -236,12 +239,14 @@ export function FloatingStack() {
   useEffect(() => { setFab(false); setMenu(false); }, [screen]);
   useBackClose(fab, () => setFab(false));
   const actions = ([
+    { label: t.live_start, icon: AudioLines, run: () => useApp.setState({ live: true }) },
     { label: t.qa_talk, icon: Mic, run: () => go('msaidizi', 'voice') },
     { label: t.qa_sell, icon: ShoppingBasket, run: () => go('uza'), need: 'sell' },
     { label: t.nunua, icon: Store, run: () => go('nunua'), need: 'buy' },
     { label: t.qa_spoiled, icon: Trash2, run: () => go('upotevu'), need: 'spoil' },
     { label: t.qa_cups, icon: Apple, run: () => go('stoo', 'cups'), need: 'cups' },
     { label: t.qa_order, icon: Truck, run: () => go('oda', 'new'), need: 'orders' },
+    { label: t.ev_book, icon: CalendarDays, run: () => go('kalenda', 'new') },
     { label: t.funga, icon: LockIcon, run: () => go('funga'), need: 'close_own' },
   ] as Array<{ label: string; icon: Icon; run: () => void; need?: Action }>).filter((a) => !a.need || can(a.need));
   const chat = screen === 'msaidizi';

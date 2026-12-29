@@ -1,8 +1,8 @@
 // Today (section 8 item 1): the money on the counter, what must sell today, the most urgent alert, orders due now and
 // tomorrow's buying plan.
 import { useMemo, useState } from 'react';
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronRight, Circle, CircleCheck, Info, Lock as LockIcon, ShoppingBasket, Store, Trash2 } from 'lucide-react';
-import { addDays, alerts, bought, businessDay, buyingPlan, dayMoney, hourOf, isOpen, kes, liveSales, num, sellToday, soldBy, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
+import { AlarmClock, AlertTriangle, ArrowDown, ArrowUp, ChevronRight, Circle, CircleCheck, Info, Lock as LockIcon, ShoppingBasket, Store, Trash2 } from 'lucide-react';
+import { addDays, alerts, bought, businessDay, buyingPlan, dayMoney, hourOf, isOpen, kes, liveSales, num, occurrences, repeatWords, ringsFor, sellToday, soldBy, sum, units, windowTime, type Alert, type SellToday } from '@fruit/shared';
 import { useApp, useCan, useDay, useUser, type Screen } from '@/lib/store';
 import { pick, useT } from '@/i18n';
 import { FruitArt, artKey } from '@/brand/fruits';
@@ -55,6 +55,7 @@ export function Leo() {
   const planDay = hourOf(now) >= 12 ? addDays(day, 1) : day;
   const plan = useMemo(() => (can('buy') && evening ? buyingPlan(data, planDay) : null), [data, planDay, evening]);
   const orders = data.orders.filter((o) => isOpen(o) && o.scheduled_for <= day).sort((a, b) => windowTime(a.window).localeCompare(windowTime(b.window)));
+  const booked = useMemo(() => occurrences(ringsFor(data, user?.id ?? null), day, addDays(day, 1)).filter((o) => !o.done).filter((o, i, xs) => xs.findIndex((x) => x.event.id === o.event.id) === i).slice(0, 3), [data.calendar_events, day, user?.id]);
   const strip = all.filter((a) => a.go !== 'stoo' || a.severity !== 'warn').slice(0, 2);
   const parts = [{ k: t.cash, v: m.cash, c: 'var(--orange)' }, { k: t.mpesa, v: m.mpesa, c: 'var(--leaf)', icon: <MpesaIcon className="h-4 w-4" /> }, { k: t.credit, v: m.credit, c: 'repeating-linear-gradient(135deg, var(--rot) 0 3px, transparent 3px 6px)' }];
   const steps = [
@@ -110,6 +111,13 @@ export function Leo() {
         <>
           <H2 right={all.length > strip.length ? <button onClick={() => go('arifa')} className="min-h-[44px] text-s14 font-bold text-accent">{t.more_n(all.length - strip.length)}</button> : undefined}>{t.needs_you}</H2>
           <List>{strip.map((a) => <AlertRow key={a.key} a={a} />)}</List>
+        </>
+      )}
+
+      {!!booked.length && (
+        <>
+          <H2 right={<button onClick={() => go('kalenda')} className="min-h-[44px] text-s14 font-bold text-accent">{t.kalenda}</button>}>{t.ev_next}</H2>
+          <List>{booked.map((o) => <Row key={o.event.id} icon={<span className="nm-disc h-10 w-10"><AlarmClock size={19} /></span>} title={o.event.title} sub={[o.on === day ? t.today : t.tomorrow, repeatWords(o.event, lang)].filter(Boolean).join(' · ')} value={o.at ?? undefined} onClick={() => go('kalenda', o.on)} />)}</List>
         </>
       )}
 

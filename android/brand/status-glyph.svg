@@ -1,0 +1,17 @@
+<!-- The FruitPhil basket as one white shape, for Android's status bar (24 dp) and themed icons: bananas on the left, the
+     pineapple in the middle, the orange with its leaf on the right, the woven basket under them. Gaps are 1 dp or more. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" fill="#fff">
+  <!-- basket: rim, then two rows of weave -->
+  <rect x="8" y="140" width="224" height="22" rx="11"/>
+  <path d="M21 172h198c-2 9-5 17-9 24H30c-4-7-7-15-9-24z"/>
+  <path d="M38 206h164c-10 13-26 20-46 20H84c-20 0-36-7-46-20z"/>
+  <!-- bananas -->
+  <path d="M41 130c-22-24-23-59-3-86 3-4 10-3 11 2l1 5c-11 24-7 49 12 69l9 10z"/>
+  <path d="M82 130c-19-20-26-46-19-75 1-6 12-7 14-1 3 25 12 43 27 58-3 6-5 12-5 18z"/>
+  <!-- pineapple: crown and body -->
+  <path d="M130 10c7 10 10 19 10 28 7-7 15-11 25-12-5 8-8 15-9 22 7-2 14-2 20 1-13 5-22 14-26 25h-40c-4-11-13-20-26-25 6-3 13-3 20-1-1-7-4-14-9-22 10 1 18 5 25 12 0-9 3-18 10-28z"/>
+  <path d="M109 84h42c9 12 13 29 9 46h-52c-2-9-2-18 0-26 0-8 0-14 1-20z"/>
+  <!-- orange and its leaf -->
+  <path d="M171 130c-3-22 10-42 30-42s33 20 30 42z"/>
+  <path d="M196 78c0-14 10-23 27-24 1 16-9 25-27 24z"/>
+</svg>
