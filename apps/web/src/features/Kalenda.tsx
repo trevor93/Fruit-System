@@ -71,7 +71,7 @@ export function Kalenda() {
             const on = d === day;
             return (
               <button key={d} onClick={() => { setDay(d); if (d.slice(0, 7) !== month) setMonth(d.slice(0, 7)); }} aria-pressed={on} aria-label={`${dayWords(d, today, lang === 'sw')}${own.length ? `, ${t.ev_n(own.length)}` : ''}`} data-day={d}
-                className={cx('num relative grid h-12 place-items-center rounded-xl text-s16', on ? 'bg-orange font-extrabold text-black' : d === today ? 'font-extrabold text-accent' : d.slice(0, 7) !== month ? 'text-dim opacity-50' : 'font-medium')}>
+                className={cx('num relative grid h-12 place-items-center rounded-xl text-s16', on ? 'bg-orange font-extrabold text-black' : d === today ? 'font-extrabold text-accent' : d.slice(0, 7) !== month ? 'text-dim' : 'font-semibold')}>
                 {Number(d.slice(8))}
                 {own.length > 0 && <span className="absolute bottom-1 flex gap-[3px]" aria-hidden>{own.slice(0, 3).map((o, i) => <i key={i} className={cx('h-[5px] w-[5px] rounded-full', on ? 'bg-black' : i < open ? 'bg-orange' : 'bg-edge')} />)}</span>}
               </button>

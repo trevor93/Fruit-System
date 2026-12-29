@@ -4,8 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
-import { dayLine, nudges, type Nudge } from '@fruit/shared';
-import { useApp, useUser, type Screen } from '@/lib/store';
+import { dayLine, nudges, oddPayments, waitingPayments, type Nudge } from '@fruit/shared';
+import { useApp, useCan, useUser, type Screen } from '@/lib/store';
 import { useT } from '@/i18n';
 import { press, tell } from '@/lib/assistant';
 import { useAgentOn } from '@/lib/care';
@@ -23,7 +23,11 @@ export function useNudges(): Nudge[] {
   return useMemo(() => { const a = useApp.getState().actor(); return a && data.businesses.length ? nudges(data, new Date(), lang, a) : []; }, [data, lang, minute, user?.id]);
 }
 /** How many questions of the agent wait for a word: the number on its button. */
-export const useWaiting = (): number => useNudges().filter((n) => n.kind === 'payment' || n.kind === 'odd').length;
+export function useWaiting(): number {
+  const data = useApp((s) => s.data);
+  const can = useCan();
+  return useMemo(() => { const day = Date.now() - 36 * 3600_000; return (can('sell') ? waitingPayments(data).filter((t) => Date.parse(t.tx_time) > day).length : 0) + (can('reconcile') ? oddPayments(data).length : 0); }, [data.mpesa_txns, data.staff]);
+}
 
 export function AgentRunner() {
   const t = useT();

@@ -1,5 +1,5 @@
 # Fruit System — Project Status
-Last updated: 2026-12-28 | Phase: 2 | Overall: 50%
+Last updated: 2026-12-29 | Phase: 2 | Overall: 65%
 
 ## How to run (always current)
 `npm install`, then `npm run demo` (a made-up month, PINs shown on the lock screen) or `npm run dev` (an empty book).
@@ -56,11 +56,13 @@ Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
 - The Supabase connector is refused on `naim-local` ("You do not have permission to perform this action"), so migrations are proven on a local Postgres only (D9).
 
 ## What remains (ordered)
-1. Journeys 1 to 8 as browser tests on the sample book; then the Android app, runbooks and the completion report.
+1. Journeys 1 to 8 as browser tests on the sample book; the Android app on a real phone (the founder installs it); its pull-to-refresh scene; runbooks and the completion report.
 2. When the founder says go (D26): the database (P1), the server functions, M-Pesa, Hermes's own profiles, and the two lines in `netlify.toml` (D25).
 3. From the founder: the go for the database, with the Supabase connector switched to `naim-local`; `app.naim.fruit` in the Firebase project `naim-apps`; the original logo file (the picture given touches both edges and is 640 px wide, too small for print).
 
 ## Handoff note (2–4 lines, overwritten at the end of every session)
+29 Dec 2026, the founder's eight points (D59 to D68), all on the sample book, nothing connected. **Offline:** built app loaded once, then server stopped and network off: all 21 screens, a sale, the agent and a reopening worked. **Agent:** 45+ new tools, memory, live session, speaks first. **Calendar, M-Pesa, Customers** pages new. **Android 1.0.0** signed on the box, live at `/downloads/FruitSystem.apk`. Evidence: `npm run check` → PASS shared, functions, lint, test (534 passed), rls, build, demo; `android/test.sh` → 9 PASS, 0 FAIL; every screen for owner, seller and rider at 360 and 412 px without sideways overflow; axe-core clean on the new screens in both looks; the page against the app's own bridge script: 65 alarms handed over, notification, speech both ways, a shared M-Pesa message. **Not tested: a real phone** (no emulator here): install it, allow notifications, book an alarm, lock the phone. Next: P2 journeys as Playwright tests, then the database when the founder says go.
+
 29 Dec 2026: the Fruit Agent is the raised button in the middle of the bottom bar (D57); the menu button opens what More opened. Evidence: `npm run check` → PASS; Chrome on the demo build as owner at 320 and 360 px, seller at 412 px (Kiswahili, light), rider at 360 px: the button is exactly in the middle, every tab opens its screen, every word whole, no control under the raised button on Sell's basket or the agent's page, no sideways overflow, no page errors. Not tested: a real phone. To go back: revert this commit.
 29 Dec 2026: "Payment past due" in red with the M-Pesa button for the care plan (D58). Evidence: `npm run check` → PASS shared, functions, lint, test (326 passed), rls, build, demo; company repo `scripts/test-app-lock-browser.mjs --part switches --app fruit=…/dist-demo` all passed at 390, 360 and 1366 px. To see: a real M-Pesa payment on a real phone. Rollback: branch `backup/before-past-due`.
 

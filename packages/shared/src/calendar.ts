@@ -183,14 +183,21 @@ export function parseBooking(input: string, now: Date): Booking | null {
   take(/\s(?:every\s+year|yearly|annually|each\s+year|kila\s+mwaka)\b/i, () => { repeat = 'yearly'; });
 
   take(/\s(?:at\s+)?(noon|midday|midnight)\b/i, (m) => { time = /midnight/i.test(m[1]!) ? '00:00' : '12:00'; });
-  take(/\s(?:at\s+|by\s+|@\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?m\.?|p\.?m\.?)(?=[\s,.!?])/i, (m) => { const h = Number(m[1]); const min = Number(m[2] ?? 0); if (h < 1 || h > 12 || min > 59) return false; time = `${pad((h % 12) + (/p/i.test(m[3]!) ? 12 : 0))}:${pad(min)}`; });
+  // A clock time in figures or in words: "5am", "five thirty pm", "half past six", "quarter to five in the evening".
+  const HOUR = '\\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve';
+  const at = (h: number, min: number, part = ''): boolean | void => { if (h > 23 || min > 59) return false; const pm = /p|after|even|night/i.test(part); time = `${pad(h <= 12 && part ? (h % 12) + (pm ? 12 : 0) : h)}:${pad(min)}`; };
+  const PART = '(a\\.?m\\.?|p\\.?m\\.?|(?:in\\s+the\\s+)?(?:morning|afternoon|evening)|at\\s+night|tonight)(?=[\\s,.!?])';
+  take(new RegExp(`\\s(?:at\\s+)?(half|quarter)\\s+(past|to)\\s+(${HOUR})(?:\\s*${PART})?`, 'i'), (m) => { const h = number(m[3]!.toLowerCase()); const q = /half/i.test(m[1]!) ? 30 : 15; return /to/i.test(m[2]!) ? at(h - 1 || 12, 60 - q, m[4] ?? '') : at(h, q, m[4] ?? ''); });
+  if (!time) take(new RegExp(`\\s(?:at\\s+|by\\s+|@\\s*)?(${HOUR})(?:[:.](\\d{2})|\\s+(thirty|fifteen|forty[ -]five))?\\s*(?:o'?clock\\s*)?${PART}`, 'i'), (m) => { const h = number(m[1]!.toLowerCase()); return h < 1 || (h > 12 && !/^\d/.test(m[1]!)) ? false : at(h, Number(m[2] ?? { thirty: 30, fifteen: 15 }[m[3]?.toLowerCase() ?? ''] ?? (m[3] ? 45 : 0)), h > 12 ? '' : m[4]!); });
   // "saa kumi na moja asubuhi": the Swahili clock, up to the word that ends it.
   take(/\ssaa\s+(?:\w+\s+(?:kamili\s*)?(?:na\s+(?:nusu|robo|moja|mbili)\s*)*(?:kasorobo\s*)?)(?:(?:za|ya)\s+)?(?:alfajiri|asubuhi|mchana|alasiri|jioni|usiku)?(?=[\s,.!?])/i, (m) => { const t = parseTimeOfDay(m[0].trim()); if (!t) return false; time = `${pad(t.hour)}:${pad(t.minute)}`; });
   if (!time) take(/\s(?:at\s+|by\s+|@\s*)?([01]?\d|2[0-3]):([0-5]\d)(?=[\s,.!?])/i, (m) => { time = `${pad(Number(m[1]))}:${m[2]}`; });
   // "At 5" on a fruit stall is five in the morning only when nothing else fits: 5 to 11 stay, 1 to 4 are the afternoon.
+  if (!time) take(/\s(?:at|@)\s*(five|six|seven|eight|nine|ten|eleven|twelve|one|two|three|four)\s+(thirty|fifteen)(?=[\s,.!?])/i, (m) => { const h = number(m[1]!.toLowerCase()); time = `${pad(h <= 4 ? h + 12 : h)}:${/thirty/i.test(m[2]!) ? 30 : 15}`; });
   if (!time) take(/\s(?:at|@)\s*(\d{1,2}|five|six|seven|eight|nine|ten|eleven|twelve|one|two|three|four)(?=[\s,.!?])(?!\s*(?:bob|ksh|shillings?|each|a kilo))/i, (m) => { const h = number(m[1]!.toLowerCase()); if (!(h >= 0 && h <= 23)) return false; time = `${pad(h >= 1 && h <= 4 ? h + 12 : h)}:00`; });
   if (!time) take(/\s(?:in\s+the\s+|this\s+|tomorrow\s+(?=morning|afternoon|evening))?(morning|afternoon|evening|tonight|asubuhi|mchana|jioni|usiku)\b/i, (m) => { const w = m[1]!.toLowerCase(); time = /morn|asub/.test(w) ? '06:00' : /after|mchana/.test(w) ? '14:00' : /night|usiku/.test(w) ? '20:00' : '18:00'; if (/tonight/.test(w)) date = today; if (/tomorrow/i.test(m[0])) date = addDays(today, 1); });
 
+  if (time) take(/\s(?:in\s+the\s+|this\s+)?(morning|afternoon|evening|asubuhi|mchana|jioni|usiku)(?=[\s,.!?])/i, (m) => { const h = Number((time as string).slice(0, 2)); if (/after|even|mchana|jioni|usiku/i.test(m[1]!) && h < 12) time = `${pad(h + 12)}${(time as string).slice(2)}`; if (/morn|asub/i.test(m[1]!) && h >= 13 && h <= 16) time = `${pad(h - 12)}${(time as string).slice(2)}`; });
   if (!date) take(/\s(?:day\s+after\s+tomorrow|kesho\s*kutwa)\b/i, () => { date = addDays(today, 2); });
   if (!date) take(/\s(?:on\s+)?(today|leo)\b/i, () => { date = today; });
   if (!date) take(/\s(?:on\s+)?(tomorrow|kesho)\b/i, () => { date = addDays(today, 1); });

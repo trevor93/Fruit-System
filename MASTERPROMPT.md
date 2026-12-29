@@ -129,6 +129,12 @@ kickoff, and the build reads it from the business profile.
    no keys and no client personal details in it. Until the company VPS exists, the client's Hermes profiles run on the
    box, where Hermes and 9router already run; the `/api/msaidizi/*` proxy stays the same, so moving to the VPS later
    changes only its address (record it in DECISIONS.md).
+9. **What the founder added on 29 December 2026** (DECISIONS D59 to D68). Everything works with no network. The Fruit Agent does
+   every task of every page by speech or typing, remembers the talk and what it is told to remember, has a hands-free live
+   session, and speaks first. M-Pesa records itself and the agent asks what a payment bought. A calendar with repeats, real
+   alarms and three sounds of our own. Customers with visits, favourites and gifts. The Android app shows the basket in the
+   status bar and rings its alarms with the app closed. Nothing is connected to a server, a model or a till until the
+   founder says go; until then all of it runs on the sample book.
 
 ---
 

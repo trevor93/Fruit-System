@@ -109,14 +109,14 @@ export function Leo() {
 
       {!!strip.length && (
         <>
-          <H2 right={all.length > strip.length ? <button onClick={() => go('arifa')} className="min-h-[44px] text-s14 font-bold text-accent">{t.more_n(all.length - strip.length)}</button> : undefined}>{t.needs_you}</H2>
+          <H2 right={all.length > strip.length ? <button onClick={() => go('arifa')} className="min-h-[44px] min-w-[44px] text-right text-s14 font-bold text-accent">{t.more_n(all.length - strip.length)}</button> : undefined}>{t.needs_you}</H2>
           <List>{strip.map((a) => <AlertRow key={a.key} a={a} />)}</List>
         </>
       )}
 
       {!!booked.length && (
         <>
-          <H2 right={<button onClick={() => go('kalenda')} className="min-h-[44px] text-s14 font-bold text-accent">{t.kalenda}</button>}>{t.ev_next}</H2>
+          <H2 right={<button onClick={() => go('kalenda')} className="min-h-[44px] min-w-[44px] text-right text-s14 font-bold text-accent">{t.kalenda}</button>}>{t.ev_next}</H2>
           <List>{booked.map((o) => <Row key={o.event.id} icon={<span className="nm-disc h-10 w-10"><AlarmClock size={19} /></span>} title={o.event.title} sub={[o.on === day ? t.today : t.tomorrow, repeatWords(o.event, lang)].filter(Boolean).join(' · ')} value={o.at ?? undefined} onClick={() => go('kalenda', o.on)} />)}</List>
         </>
       )}
@@ -145,14 +145,14 @@ export function Leo() {
 
       {!!orders.length && (
         <>
-          <H2 right={<button onClick={() => go('oda')} className="min-h-[44px] text-s14 font-bold text-accent">{t.see_all}</button>}>{t.orders_today}</H2>
+          <H2 right={<button onClick={() => go('oda')} className="min-h-[44px] min-w-[44px] text-right text-s14 font-bold text-accent">{t.see_all}</button>}>{t.orders_today}</H2>
           <List>{orders.slice(0, 3).map((o) => <Row key={o.id} title={data.customers.find((c) => c.id === o.customer_id)?.name ?? o.code} sub={`${windowTime(o.window)} · ${o.code} · ${t[`st_${o.status}`]}`} value={kes(o.total_kes)} onClick={() => go('oda', o.id)} />)}</List>
         </>
       )}
 
       {plan && !!plan.lines.length && (
         <>
-          <H2 right={<button onClick={() => go('nunua')} className="min-h-[44px] text-s14 font-bold text-accent">{t.nunua}</button>}>{planDay === day ? t.plan_today : t.plan_tomorrow}</H2>
+          <H2 right={<button onClick={() => go('nunua')} className="min-h-[44px] min-w-[44px] text-right text-s14 font-bold text-accent">{t.nunua}</button>}>{planDay === day ? t.plan_today : t.plan_tomorrow}</H2>
           <List>{plan.lines.slice(0, 6).map((l) => { const p = data.products.find((x) => x.id === l.product_id)!; return <Row key={l.product_id} icon={<FruitArt k={artKey(p)} photo={p.photo} size={34} />} title={pick(lang, p)} sub={bought(data, l, lang)} value={can('see_costs') && l.cost_kes ? kes(l.cost_kes) : undefined} />; })}</List>
           {can('see_costs') && <p className="mt-2 text-right text-s14 text-dim">{t.about(kes(sum(plan.lines, (l) => l.cost_kes ?? 0)))}</p>}
         </>
