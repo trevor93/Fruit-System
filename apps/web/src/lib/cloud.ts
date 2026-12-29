@@ -13,7 +13,7 @@ interface Reply { ok: boolean; status: number; body: Record<string, unknown> }
 const L = (en: string, sw: string) => (useApp.getState().lang === 'sw' ? sw : en);
 // while the database is switched off (D56) nothing goes to it: the same as a day without a network
 const dbOn = () => care.services().db;
-const offline = () => !dbOn() ? L('The database is switched off for now.', 'Hifadhidata imezimwa kwa sasa.') : L('No network. Try again when the phone is online.', 'Hakuna mtandao. Jaribu tena simu ikiwa mtandaoni.');
+const offline = () => !dbOn() ? L('The database is not available right now.', 'Hifadhidata haipatikani kwa sasa.') : L('No network. Try again when the phone is online.', 'Hakuna mtandao. Jaribu tena simu ikiwa mtandaoni.');
 
 async function call(path: string, body: unknown, headers: Record<string, string> = {}): Promise<Reply> {
   if (!dbOn()) return { ok: false, status: 0, body: {} };

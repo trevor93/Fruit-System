@@ -6,5 +6,5 @@ export interface NaimCare {
 }
 export function naimCare(o: {
   name: string | (() => string); mark?: string; look?: Partial<Record<'bg' | 'card' | 'line' | 'ink' | 'dim' | 'go' | 'on' | 'warn' | 'radius' | 'head', string>>;
-  lang?: () => string; records?: (() => void) | null; api?: string; agent?: string | (() => string); dbLine?: boolean; bills?: boolean;
+  lang?: () => string; records?: (() => void) | null; api?: string; agent?: string | (() => string); bills?: boolean;
 }): NaimCare;

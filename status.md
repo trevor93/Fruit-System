@@ -62,6 +62,8 @@ Filled in as each phase needs them; the full list is MASTERPROMPT appendix D2.
 
 ## Handoff note (2–4 lines, overwritten at the end of every session)
 29 Dec 2026: the Fruit Agent is the raised button in the middle of the bottom bar (D57); the menu button opens what More opened. Evidence: `npm run check` → PASS; Chrome on the demo build as owner at 320 and 360 px, seller at 412 px (Kiswahili, light), rider at 360 px: the button is exactly in the middle, every tab opens its screen, every word whole, no control under the raised button on Sell's basket or the agent's page, no sideways overflow, no page errors. Not tested: a real phone. To go back: revert this commit.
+29 Dec 2026: "Payment past due" in red with the M-Pesa button for the care plan (D58). Evidence: `npm run check` → PASS shared, functions, lint, test (326 passed), rls, build, demo; company repo `scripts/test-app-lock-browser.mjs --part switches --app fruit=…/dist-demo` all passed at 390, 360 and 1366 px. To see: a real M-Pesa payment on a real phone. Rollback: branch `backup/before-past-due`.
+
 28 Dec 2026, later: the founder's switches (D56), all on today. Evidence: `npm run check` → PASS shared, functions, lint, test (326 passed), rls, build, demo; company repo `scripts/test-app-lock-browser.mjs --part switches --app fruit=…/dist-demo` → 23 PASS at 390, 360 and 1366 px. Not tested: the database switch against a real database, because there is none yet (D26). Rollback: branch `backup/before-service-switches`.
 
 28 Dec 2026, whole-app check (the founder: "fix any other problem that you'll find"). Backup branch `backup/before-full-check-2026-12-28` (= 63dcae5). Done so far, each with tests that fail on the old code:
