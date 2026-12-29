@@ -159,7 +159,7 @@ export async function boot(): Promise<void> {
   try {
     if (__DEMO__) {
       // The number goes up when the sample itself changes, so phones that already have today's take the new one.
-      const sample = `${businessDay(new Date())} v3`;
+      const sample = `${businessDay(new Date())} v4`;
       if ((await getMeta<string>('demo_day')) !== sample) {
         const { makeDemo } = await import('./demo');
         const { wipe } = await import('./db');

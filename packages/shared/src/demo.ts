@@ -7,6 +7,8 @@ import { mockCode } from './mpesa';
 import { addDays, at, businessDay, weekday } from './money';
 import { onHand, openBatches, productOnHand } from './stock';
 import { nextDue } from './compliance';
+import { eventKind } from './calendar';
+import { customerFacts } from './loyalty';
 import { emptyData, type ComplianceKind, type FruitData, type ID, type ItemKind, type PayMethod, type Role } from './types';
 
 function rng(seed: number) {
@@ -29,6 +31,9 @@ const DEMO: Record<string, { day: number; crate: number; cost: number; tiles: Ar
   lemon: { day: 40, crate: 150, cost: 750, tiles: [['heap', 6, 50]] },
 };
 const NAMES = ['Mama Achieng', 'Baba Kevin', 'Shiku Demo', 'Otieno Demo', 'Halima Demo', 'Njoroge Demo', 'Wanjiru Demo', 'Kiptoo Demo', 'Akinyi Demo', 'Mutua Demo', 'Zawadi Demo', 'Barasa Demo', 'Chebet Demo', 'Omondi Demo', 'Nyambura Demo', 'Juma Demo', 'Moraa Demo', 'Kamau Demo', 'Atieno Demo', 'Wekesa Demo', 'Rehema Demo'];
+
+/** Who pays by M-Pesa, the most frequent first. Grace pays often and is not in the customer list: the agent notices her. */
+const PAYERS = [...NAMES.slice(0, 9), 'Grace Wanjiru', ...NAMES.slice(9)];
 
 export function makeDemo(now = new Date(), days = 45): FruitData {
   const r = rng(20261126);
@@ -124,7 +129,7 @@ export function makeDemo(now = new Date(), days = 45): FruitData {
       const actor: Actor = { id: pickOne(sellers), role: 'seller', kind: 'staff', now: when };
       const s = E.recordSale(d, actor, { items, method, customer_id: method === 'credit' ? custs[4 + Math.floor(r() * 8)] : null, allowOverLimit: true });
       d = s.data;
-      if (method === 'mpesa' && !(isToday && r() < 0.15)) d = E.receiveMpesa(d, { ...own(when), id: null }, { code: mockCode(r), amount: s.sale.amount_kes, payerName: pickOne(NAMES), payerPhone: '', txTime: when, kind: 'till' }, 'c2b').data;
+      if (method === 'mpesa' && !(isToday && r() < 0.15)) d = E.receiveMpesa(d, { ...own(when), id: null }, { code: mockCode(r), amount: s.sale.amount_kes, payerName: PAYERS[Math.floor(r() ** 2.4 * PAYERS.length)] as string, payerPhone: '', txTime: when, kind: 'till' }, 'c2b').data;
     }
     const eve = at(day, '20:15');
     if (isToday && endHour < 20) break;
@@ -169,8 +174,28 @@ export function makeDemo(now = new Date(), days = 45): FruitData {
   }
   // M-Pesa that needs a person: three unmatched, one suspicious.
   const recent = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
-  for (const [i, amount] of [335, 1245, 87].entries()) d = E.receiveMpesa(d, own(recent(90 + i * 40)), { code: mockCode(r), amount, payerName: ['Peris Demo', 'Demo Tower Office', 'Kevin Demo'][i], payerPhone: '', txTime: recent(90 + i * 40), kind: 'till' }).data;
+  for (const [i, amount] of [200, 650, 80].entries()) d = E.receiveMpesa(d, own(recent(90 + i * 40)), { code: mockCode(r), amount, payerName: ['Peris Demo', 'Demo Tower Office', 'Kevin Demo'][i], payerPhone: '', txTime: recent(90 + i * 40), kind: 'till' }).data;
   d = E.receiveMpesa(d, own(recent(200)), { code: 'TAAAAAAA11', amount: 5000, payerName: 'Unknown Demo', payerPhone: '', txTime: recent(200), kind: 'send_money' }).data;
+  // People who came often have had their gifts, all but the one who comes most: hers is ready today.
+  const often = customerFacts(d, today).filter((f) => f.ready);
+  for (const [i, f] of often.slice(1).entries()) d = E.giveReward(d, O(at(addDays(today, -Math.max(1, Math.round(((2 + i * 3) % 9) * 30 / f.visits_30))), '12:00')), { customer_id: f.customer.id, gift: 'a free fruit cup', visits: 10 });
+  const ask = (day: string): Actor => ({ ...O(at(day, '08:00')), kind: 'assistant' });
+  const named = (n: string) => d.customers.find((c) => c.name === n)?.id as ID;
+  d = E.patch(d, 'customers', named('Mama Achieng'), { favourite: true, nickname: 'Mama A' });
+  d = E.patch(d, 'customers', named('Halima Demo'), { birthday: today.slice(5) });
+  d = E.keepInMind(d, ask(addDays(today, -9)), { text: 'Mama Achieng likes her mangoes ripe', about: 'customer', about_id: named('Mama Achieng') }).data;
+  d = E.keepInMind(d, ask(addDays(today, -4)), { text: 'Baba Kevin pays his debt on Fridays', about: 'customer', about_id: named('Baba Kevin') }).data;
+  // The calendar: things that come back, and a few that do not.
+  const book = (title: string, starts_on: string, start_time: string | null, x: Partial<FruitData['calendar_events'][number]> = {}) => { d = E.saveEvent(d, ask(addDays(today, -20)), { title, starts_on, start_time, kind: eventKind(title), ...x }).data; };
+  const next = (wd: number) => addDays(today, ((wd - weekday(today) + 7) % 7));
+  const past = addDays(today, -21);
+  book('Buy ice', addDays(past, (1 - weekday(past) + 7) % 7), '05:30', { repeat: 'weekly' });
+  book('Pay the stall rent', `${today.slice(0, 8)}05` < today ? addDays(`${today.slice(0, 8)}05`, 0) : `${today.slice(0, 8)}05`, '09:00', { repeat: 'monthly', remind_days: [2] });
+  book('Pay the staff', next(6), '18:00', { repeat: 'weekly' });
+  book('Sharpen the knives', addDays(today, 3), '07:00', { repeat: 'every', repeat_every: 14 });
+  book('Call Demo Tower Office about their order', addDays(today, 1), '15:00');
+  book('Clean the juice machine', today, '19:30', { repeat: 'daily', staff_id: null });
+  book('Fruit for the wedding', addDays(today, 5), '08:00', { remind_days: [3, 1], notes: 'Six platters and forty fruit salad cups' });
   const due = (kind: ComplianceKind, interval: number, doneAgo: number, note: string, subject_id: ID | null = null) => { d = E.saveCompliance(d, own(t0), { kind, interval_days: interval, next_due_on: nextDue(addDays(today, -doneAgo), interval), note, subject_id }).data; };
   due('scale_stamp', 365, 371, 'Weights and Measures, demo certificate');
   due('business_permit', 365, 200, 'Demo county permit');

@@ -1,14 +1,17 @@
 // The offline assistant's parser (sections 7.13, 9.4 and 9.7): English, Kiswahili or Sheng → the same tool call the live
 // assistant makes. It only reads words; tools.ts finds the fruit, the customer and the price in the book.
+import { parseBooking } from './calendar';
 import { CATALOGUE } from './catalogue';
 import { addDays, businessDay } from './money';
 import { findNumbers, isNumWord, tokenize, type NumHit } from './swnum';
 import { dayOffset, parseTimeOfDay } from './swtime';
+import { readMore } from './intent-more';
+import type { Focus } from './proactive';
 import type { ExpenseCategory, ItemKind, Lang, Pack, PayMethod } from './types';
 
 export interface ToolCall { tool: string; args: Record<string, unknown> }
 /** A call that waits for an amount. `near`: what the amount should be close to (kilos, or pieces), when the book has a guess. */
-export interface Waiting extends ToolCall { near?: number }
+export interface Waiting extends ToolCall { near?: number; /** The answer is one number, and this is where it goes: the cash in the box, what a crate cost. */ field?: string }
 export interface Parsed { call: ToolCall; lang: Lang }
 export interface SpokenItem { product: string; unit?: ItemKind; pack?: Pack; qty?: number; grams?: number; money?: number; each_kes?: number }
 export interface Vocab { name: string; words: string[] }
@@ -18,14 +21,14 @@ const SW_HINT = /\b(mkumbushe|wakumbushe|kumbusha|amekopa|anakopa|alikopa|wameko
 const EN_HINT = /\b(sold|bought|paid|got|received|took|gave|give|made|make|threw|spoiled|ate|remind|mark|put|add|show|cancel|deliver(?:ed)?|the|of|for|from|to|on|and|at|with|my|we|i|he|she|they|is|are|was|did|do|does|has|have|how|what|who|which|when|today|tomorrow|yesterday|debt|credit|order)\b/gi;
 const count = (t: string, re: RegExp) => t.match(re)?.length ?? 0;
 /** People mix the two, and a market keeps its Kiswahili name in an English sentence: the language with more words wins. */
-export const detectLang = (t: string): Lang => { const sw = count(t, SW_HINT); return sw > 0 && sw >= count(t, EN_HINT) ? 'sw' : 'en'; };
+export const detectLang = (s: string): Lang => { const t = s.replace(/\bm-?\s?pesa\b/gi, ''); const sw = count(t, SW_HINT); return sw > 0 && sw >= count(t, EN_HINT) ? 'sw' : 'en'; };
 
-const UNIT: Array<[RegExp, ItemKind]> = [
+export const UNIT: Array<[RegExp, ItemKind]> = [
   [/^(fungu|mafungu|heaps?|piles?)$/, 'heap'], [/^(kilos?|kgs?|kilograms?|gramu|grams?|gms?|g)$/, 'weight'], [/^(kikombe|vikombe|cups?|salads?|saladi)$/, 'cup'],
   [/^(jagi|majagi|jugs?|glasi|glass|glasses|juisi|juice|juices)$/, 'juice'], [/^(sahani|platters?|plates?)$/, 'platter'], [/^(kipande|vipande|pieces?|pcs)$/, 'piece'],
 ];
 const PACK: Array<[RegExp, Pack]> = [[/^(kreti|makreti|crates?)$/, 'crate'], [/^(gunia|magunia|sacks?|bags?)$/, 'sack'], [/^(boksi|maboksi|box|boxes|cartons?|katoni)$/, 'box'], [/^(mkungu|mikungu|bunch|bunches)$/, 'bunch']];
-const pick = <T>(table: Array<[RegExp, T]>, w: string): T | undefined => table.find(([re]) => re.test(w))?.[1];
+export const pick = <T>(table: Array<[RegExp, T]>, w: string): T | undefined => table.find(([re]) => re.test(w))?.[1];
 const GRAMS = /^(gramu|grams?|gms?|g)$/;
 const HALF = /^(nusu|unusu|half)$/;
 const PART = /^(nusu|unusu|half|robo|quarter)$/;
@@ -76,7 +79,24 @@ export function parseAmount(text: string, vocab: Vocab[] = BASE_VOCAB): { qty?: 
 }
 
 /** The waiting call with the amount in it, when `text` is an answer to its "how many?"; null when it is something new. */
-export function answerTo(next: Waiting, text: string, vocab: Vocab[] = BASE_VOCAB): ToolCall | null {
+const AROUND = /^(there|is|are|it|was|were|they|cost|costs|i|we|have|has|had|counted|paid|only|just|about|kes|ksh|bob|shillings?|shilingi|sh|in|the|box|cash|taslimu|a|of|for|all|zote|ni|kuna|nina|tuna|zilikuwa|ilikuwa|kama|kwa|kwenye|kasha|pesa|tu|karibu|nimehesabu|nililipa|tulilipa|exactly|ok|okay|and|na)$/;
+const DIGITS = [['zero', 'oh', 'sifuri'], ['one', 'moja'], ['two', 'mbili'], ['three', 'tatu'], ['four', 'nne'], ['five', 'tano'], ['six', 'sita'], ['seven', 'saba'], ['eight', 'nane'], ['nine', 'tisa']];
+/** Four digits typed or said one by one: "1234", "one two three four". */
+export function pinIn(text: string): string | null {
+  const typed = text.match(/\b\d{4}\b/)?.[0];
+  if (typed) return typed;
+  const said = tokenize(text).map((w) => (/^\d$/.test(w) ? w : String(DIGITS.findIndex((x) => x.includes(w))))).filter((x) => x !== '-1');
+  return said.length === 4 ? said.join('') : null;
+}
+export function answerTo(next: Waiting, text: string, vocab: Vocab[] = BASE_VOCAB, now = new Date()): ToolCall | null {
+  if (next.field === 'when') { const b = parseBooking(`x ${text}`, now); return b && !b.vague && b.title === 'X' ? { tool: next.tool, args: { ...next.args, date: b.starts_on, ...(b.start_time ? { time: b.start_time } : {}), ...(b.repeat === 'none' ? {} : { repeat: b.repeat, repeat_every: b.repeat_every }) } } : null; }
+  if (next.field === 'pin') { const pin = pinIn(text); return pin ? { tool: next.tool, args: { ...next.args, pin } } : null; }
+  if (next.field) {
+    const toks = tokenize(text);
+    const nums = findNumbers(toks.join(' '));
+    if (/^(nothing|none|zero|empty|hakuna( kitu)?|sifuri)$/i.test(text.trim().replace(/[.!]$/, ''))) return { tool: next.tool, args: { ...next.args, [next.field]: 0 } };
+    return nums.length === 1 && toks.every((w, i) => AROUND.test(w) || nums.some((n) => i >= n.start && i < n.end)) ? { tool: next.tool, args: { ...next.args, [next.field]: Math.round(nums[0]!.value) } } : null;
+  }
   const a = parseAmount(text, vocab);
   if (!a) return null;
   const buying = next.tool === 'record_purchase';
@@ -168,7 +188,7 @@ const nameOfMade = (toks: string[], unitAt: number): string => {
 };
 
 const STOP = /^(by|via|with|kesho|leo|jana|saa|asubuhi|mchana|jioni|usiku|cash|m-?pesa|mpesa|tomorrow|today|yesterday|at|on|kwa|for|amelipa|paid|fungu|mafungu|kilo|nusu|robo|kreti|kikombe|vikombe|sahani|heaps?|kg|half|pesa|ngapi|how|much|,)$/i;
-const title = (s: string) => s.split(/\s+/).filter(Boolean).map((w, i) => (i > 0 && /^(ya|wa|la|of|na)$/i.test(w) ? w.toLowerCase() : (w[0] ?? '').toUpperCase() + w.slice(1).toLowerCase())).join(' ');
+export const title = (s: string) => s.split(/\s+/).filter(Boolean).map((w, i) => (i > 0 && /^(ya|wa|la|of|na)$/i.test(w) ? w.toLowerCase() : (w[0] ?? '').toUpperCase() + w.slice(1).toLowerCase())).join(' ');
 function nameAfter(text: string, lead: RegExp, vocab: Vocab[]): string | null {
   const m = text.match(lead);
   if (!m) return null;
@@ -193,14 +213,14 @@ function periodOf(t: string, other: 'today' | 'week' = 'today'): string {
   if (/\b(jana|yesterday)\b/.test(t)) return 'yesterday';
   return /\b(leo|today)\b/.test(t) ? 'today' : other;
 }
-const EXPENSES: Array<[RegExp, ExpenseCategory]> = [
+export const EXPENSES: Array<[RegExp, ExpenseCategory]> = [
   [/ushuru|market fee|council|kanjo/, 'market_fee'], [/usafiri|transport|fare|nauli|boda/, 'transport'], [/kodi|rent/, 'stall_rent'], [/mifuko|vikombe|bags?|cups?/, 'bags_cups'],
   [/barafu|\bice\b/, 'ice'], [/kisu|visu|knife|knives|mbao za|board/, 'knives_boards'], [/mshahara|mishahara|wages|salary|malipo ya/, 'wages'], [/leseni|licen[cs]e|permit|kibali/, 'licence'],
   [/mizani|scale/, 'scale'], [/simu|airtime|data|bundles|phone/, 'phone'], [/\bmaji\b|\bwater\b/, 'water'],
 ];
 const REASONS: Array<[RegExp, string]> = [[/pasuka|burst|cracked|split/, 'imepasuka'], [/liwa|wadudu|insects?|eaten|pests?/, 'imeliwa'], [/anguka|fell|dropped|bruised/, 'imeanguka']];
 
-interface Known { now?: Date; vocab?: Vocab[]; hours?: { open: string; close: string }; /** Whom the owner buys from: "nimelipa Wakulima 2000" is a payment to them. */ suppliers?: string[] }
+export interface Known { /** Names in the book, so a sentence about them is understood. */ staff?: string[]; customers?: string[]; events?: string[]; focus?: Focus; now?: Date; vocab?: Vocab[]; hours?: { open: string; close: string }; /** Whom the owner buys from: "nimelipa Wakulima 2000" is a payment to them. */ suppliers?: string[] }
 /** The tools that write something from a plain statement. A question, a "not" and a "will" never write. */
 const WRITES = new Set(['record_sale', 'record_purchase', 'record_spoilage', 'make_cups', 'count_received', 'record_stock_count', 'add_debt', 'record_payment', 'record_expense', 'pay_supplier', 'create_order', 'add_customer', 'mark_down', 'set_price']);
 const ASKS = /\b(ngapi|nini|nani|gani|lini|how much|how many|which|what|who|when|did (we|i|he|she|they)|do (we|i|you)|have (we|i)|is there|are there)\b/;
@@ -208,6 +228,8 @@ const NOT_DONE = /\b(not|did ?n'?t|do ?n'?t|have ?n'?t|has ?n'?t|was ?n'?t|never
 /** "...and will pay tomorrow": credit, not something that has not happened. */
 const LATER = /\b(will pay|to pay|paying|atalipa|watalipa|alipe)\s+(later|tomorrow|soon|next \w+|on \w+day|baadaye|kesho|wiki ijayo|mwisho wa mwezi)\b/;
 export function parseIntent(input: string, opts: Known = {}): Parsed {
+  const more = readMore(input, opts);
+  if (more) return { call: more, lang: detectLang(input.toLowerCase()) };
   const p = read(input, opts);
   const t = input.toLowerCase().replace(LATER, '');
   return WRITES.has(p.call.tool) && (ASKS.test(t) || NOT_DONE.test(t)) ? { ...p, call: { tool: 'unknown', args: { text: input.trim() } } } : p;
@@ -380,7 +402,7 @@ function saidPrice(t: string, nums: NumHit[], its: SpokenItem[]): { said_kes?: n
   if (each && its.length > 1) return {};
   return { said_kes: Math.round(n.value * (each ? (i.grams ? i.grams / 1000 : i.qty ?? 1) : 1)) };
 }
-function productIn(t: string, vocab: Vocab[]): string | null {
+export function productIn(t: string, vocab: Vocab[]): string | null {
   const toks = tokenize(t);
   for (let i = 0; i < toks.length; i++) { const p = productAt(toks, i, vocab); if (p) return p.name; }
   return null;

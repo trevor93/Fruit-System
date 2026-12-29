@@ -68,6 +68,7 @@ export const listOf = (xs: string[], lang: Lang): string => (xs.length < 2 ? xs.
 export const DEFAULT_SETTINGS: Settings = {
   cash_tolerance_kes: 100, shrink_tolerance_pct: 2, markdown_step_pct: 20, plan_buffer_pct: 10, target_margin_pct: 30, supplier_limit_kes: 0,
   brief_times: { dawn: '04:30', midday: '12:30', evening: '20:30' }, zone_fees: {}, voice: true, sound: false, food_prompts: false, auto_receipts: false,
+  rewards: { on: true, every: 10, gift: 'a free fruit cup' }, alarm_sound: 'soko_bell',
 };
 /** Appendix E. Prices change only with the founder. */
 export const PLANS = {

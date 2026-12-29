@@ -23,7 +23,12 @@ export interface Settings {
   sound: boolean;
   food_prompts: boolean;
   auto_receipts: boolean;
+  /** After how many visits a customer earns the gift. Missing in books made before 29 Dec 2026: read them with `rewardRule`. */
+  rewards?: { on: boolean; every: number; gift: string };
+  /** The calendar's alarm sound. */
+  alarm_sound?: SoundId;
 }
+export type SoundId = 'soko_bell' | 'mango_marimba' | 'basket_drum';
 export interface Business {
   id: ID; slug: string; brand_key: BrandKey; name: string; owner_name: string; phone: string;
   location_text: string; market_name: string; stall_no: string; lat: number | null; lng: number | null;
@@ -77,7 +82,11 @@ export interface SaleLine { id: ID; sale_id: ID; price_item_id: ID | null; produ
   /** Sold on the scale: the weight, in grams. */
   grams?: number | null }
 export type CustomerKind = 'walk_in' | 'regular' | 'office' | 'hotel' | 'school' | 'event' | 'reseller';
-export interface Customer { id: ID; name: string; nickname: string; phone: string; kind: CustomerKind; location_text: string; landmark: string; zone: string; credit_limit_kes: number; notes: string; created_at: string }
+export interface Customer { id: ID; name: string; nickname: string; phone: string; kind: CustomerKind; location_text: string; landmark: string; zone: string; credit_limit_kes: number; notes: string; created_at: string;
+  /** The owner's own favourite, whatever the numbers say. */
+  favourite?: boolean;
+  /** "MM-DD". */
+  birthday?: string | null }
 export interface CreditRow {
   id: ID; customer_id: ID; type: 'charge' | 'payment' | 'adjustment'; amount_kes: number; sale_id: ID | null; order_id: ID | null;
   method: PayMethod | null; mpesa_txn_id: ID | null; note: string | null; created_by: ID | null; created_at: string;
@@ -125,6 +134,19 @@ export interface AssistantUsage { id: ID; month: string; actions: number; create
 export interface AgentAction { id: ID; profile: 'owner' | 'staff'; on_behalf_of: ID | null; tool: string; args: unknown; result: unknown; money_kes: number | null; confirmed_at: string | null; undo_of: ID | null; created_at: string }
 export interface AuditRow { id: ID; actor_id: ID | null; actor_kind: 'staff' | 'assistant' | 'system' | 'support'; action: string; entity: string; entity_id: ID | null; diff: unknown; created_at: string }
 
+export type Repeat = 'none' | 'daily' | 'every' | 'weekly' | 'monthly' | 'yearly';
+export type EventKind = 'buy' | 'pay' | 'order' | 'service' | 'meet' | 'other';
+/** Something booked: once, or again and again (`repeat`, every `repeat_every` days, weeks or months). Its alarm rings on the phone. */
+export interface CalendarEvent {
+  id: ID; title: string; notes: string; kind: EventKind; starts_on: string; start_time: string | null; repeat: Repeat; repeat_every: number; repeat_until: string | null;
+  alarm: boolean; alarm_before: number; alarm_sound: SoundId | null; /** Also reminded this many days before. */ remind_days: number[];
+  /** The days it was answered "Done". */ done_dates: string[]; made_by: 'person' | 'agent'; staff_id: ID | null; deleted_at: string | null; created_at: string;
+}
+/** What the Fruit Agent was asked to keep in mind, in the person's own words. */
+export interface Memory { id: ID; text: string; about: 'customer' | 'supplier' | 'product' | 'staff' | null; about_id: ID | null; staff_id: ID | null; deleted_at: string | null; created_at: string }
+/** A gift given to a customer for coming back. */
+export interface Reward { id: ID; customer_id: ID; gift: string; visits: number; staff_id: ID | null; deleted_at: string | null; created_at: string }
+
 export interface FruitData {
   businesses: Business[]; staff: Staff[]; products: Product[]; price_items: PriceItem[]; recipes: Recipe[]; suppliers: Supplier[];
   purchases: Purchase[]; purchase_lines: PurchaseLine[]; batches: Batch[]; stock_moves: StockMove[];
@@ -132,6 +154,7 @@ export interface FruitData {
   orders: Order[]; order_events: OrderEvent[]; cash_sessions: CashSession[]; stock_counts: StockCount[]; expenses: Expense[];
   mpesa_txns: MpesaTxn[]; stk_requests: StkRequest[]; compliance_items: ComplianceItem[]; compliance_events: ComplianceEvent[];
   notifications: Notification[]; outbox: OutboxMsg[]; assistant_usage: AssistantUsage[]; agent_actions: AgentAction[]; audit_log: AuditRow[];
+  calendar_events: CalendarEvent[]; memories: Memory[]; rewards: Reward[];
 }
 export type Table = keyof FruitData;
 /** In foreign-key order: parents are pushed before their children. */
@@ -139,6 +162,7 @@ export const TABLES = [
   'businesses', 'staff', 'products', 'price_items', 'recipes', 'suppliers', 'customers', 'purchases', 'purchase_lines', 'batches', 'orders', 'sales',
   'sale_lines', 'stock_moves', 'credit_ledger', 'supplier_ledger', 'order_events', 'cash_sessions', 'stock_counts', 'expenses', 'mpesa_txns', 'stk_requests',
   'compliance_items', 'compliance_events', 'notifications', 'outbox', 'assistant_usage', 'agent_actions', 'audit_log',
+  'calendar_events', 'memories', 'rewards',
 ] as const satisfies readonly Table[];
 /** Never updated once written: a correction is a new row. */
 export const APPEND_ONLY: ReadonlySet<Table> = new Set<Table>(['stock_moves', 'sale_lines', 'credit_ledger', 'supplier_ledger', 'order_events', 'compliance_events', 'agent_actions', 'audit_log']);

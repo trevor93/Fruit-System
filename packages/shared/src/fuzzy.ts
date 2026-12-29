@@ -11,7 +11,7 @@ function near(a: string, b: string): boolean {
 export function findByName<T>(rows: readonly T[], query: string, names: (r: T) => string[]): T[] {
   const q = clean(query);
   if (!q.length) return [];
-  const scored = rows.map((r) => ({ r, s: Math.max(0, ...names(r).filter(Boolean).map((n) => { const w = clean(n); const hit = q.filter((x) => w.some((y) => near(x, y))).length; return hit === q.length ? 1 + hit / (w.length + 1) : hit / (q.length + 1); })) }));
+  const scored = rows.map((r) => ({ r, s: Math.max(0, ...names(r).filter(Boolean).map((n) => { const w = clean(n); const hit = q.filter((x) => w.some((y) => near(x, y))).length; const same = q.filter((x) => w.includes(x)).length / 1000; return (hit === q.length ? 1 + hit / (w.length + 1) : hit / (q.length + 1)) + (hit ? same : 0); })) }));
   const top = Math.max(0, ...scored.map((x) => x.s));
   return top < 0.6 ? [] : scored.filter((x) => x.s === top).map((x) => x.r);
 }

@@ -6,11 +6,13 @@ import { balances, creditCheck, paymentCheck, supplierBalances } from './ledger'
 import { matchPayment, suspiciousFlags, type Match, type ParsedMpesa } from './mpesa';
 import { amountOf, itemName, named } from './catalogue';
 import { nextDue } from './compliance';
+import { payerCustomer } from './loyalty';
+import { isSound } from './calendar';
 import { liveSales, orderMap, undoneRows } from './sales';
 import { dates, fifo, landedCosts, onHand, openBatches, pieceGrams, priceFrom, productOnHand, received, unitMilli, unitsIn, type Draw, type Ripeness } from './stock';
 import { dayMoney, expectedNow } from './cash';
 import {
-  biz, type Batch, type Business, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Lang, type Order,
+  biz, type Batch, type Business, type CalendarEvent, type ComplianceKind, type CreditRow, type Customer, type Expense, type ExpenseCategory, type FruitData, type ID, type Lang, type Order,
   type OrderItem, type OrderStatus, type Pack, type PayMethod, type PriceItem, type Product, type Recipe, type Role, type Sale, type SaleLine, type Staff,
   type StockMove, type StockUnit, type Supplier, type SupplierRow, type Table,
 } from './types';
@@ -83,6 +85,20 @@ export function priceLine(d: FruitData, i: SaleItem): PricedLine {
 export interface SaleInput {
   items: SaleItem[]; method: PayMethod | 'split'; split?: { cash: number; mpesa: number; credit: number };
   customer_id?: ID | null; busy?: boolean; note?: string | null; allowOverLimit?: boolean;
+  /** The money really taken for all of it, when it was agreed at another price than the tiles. */
+  total_kes?: number;
+  /** The M-Pesa payment this sale is for. */
+  mpesa_txn_id?: ID;
+}
+/** The agreed money shared over the lines by their own prices; the last line takes what rounding leaves. */
+function agreed(lines: PricedLine[], total: number): PricedLine[] {
+  const full = sum(lines, (l) => l.line_kes);
+  let left = total;
+  return full === total ? lines : lines.map((l, k) => {
+    const line_kes = k === lines.length - 1 ? left : Math.round((l.line_kes * total) / full);
+    left -= line_kes;
+    return { ...l, line_kes, unit_price_kes: Math.round(l.grams === null ? line_kes / l.qty_items : (line_kes * l.item.qty) / l.grams) };
+  });
 }
 function sellLines(d0: FruitData, a: Actor, sale_id: ID, lines: PricedLine[]): FruitData {
   let d = d0;
@@ -99,11 +115,13 @@ function sellLines(d0: FruitData, a: Actor, sale_id: ID, lines: PricedLine[]): F
 export function recordSale(d0: FruitData, a: Actor, i: SaleInput): { data: FruitData; sale: Sale } {
   need(a, 'sell');
   if (!i.items.length) fail('empty', 'Add something to sell first.', 'Ongeza cha kuuza kwanza.');
-  const lines = i.items.map((x) => priceLine(d0, x));
+  const priced = i.items.map((x) => priceLine(d0, x));
+  const lines = i.total_kes === undefined ? priced : agreed(priced, whole(i.total_kes, ['The amount', 'Kiasi']));
   const total = sum(lines, (l) => l.line_kes);
   const pay = i.method === 'split' ? i.split ?? { cash: 0, mpesa: 0, credit: 0 } : { cash: i.method === 'cash' ? total : 0, mpesa: i.method === 'mpesa' ? total : 0, credit: i.method === 'credit' ? total : 0 };
   if (pay.cash + pay.mpesa + pay.credit !== total || Math.min(pay.cash, pay.mpesa, pay.credit) < 0) fail('split', `The parts must add up to ${kes(total)}.`, `Sehemu zote lazima zifike ${kes(total)}.`);
   if (pay.credit > 0) {
+    if (a.kind !== 'system') need(a, 'debt_record');
     const c = i.customer_id ? find(d0, 'customers', i.customer_id, ['The customer', 'mteja huyo']) : fail('need_customer', 'A credit sale needs a customer.', 'Mauzo ya deni yanahitaji mteja.');
     const chk = creditCheck(balances(d0.credit_ledger).get(c.id) ?? 0, pay.credit, c.credit_limit_kes);
     if (!chk.ok && !i.allowOverLimit) fail('over_limit', `This takes ${c.name} ${kes(chk.over)} over their limit.`, `${c.name} atapita kikomo chake kwa ${kes(chk.over)}.`, chk.over);
@@ -115,7 +133,7 @@ export function recordSale(d0: FruitData, a: Actor, i: SaleInput): { data: Fruit
   let d = add(d0, 'sales', sale);
   d = sellLines(d, a, sale.id, lines);
   if (pay.credit > 0) d = add(d, 'credit_ledger', ledgerRow(a, i.customer_id as ID, 'charge', pay.credit, { sale_id: sale.id }));
-  if (pay.mpesa > 0) d = confirmWaiting(d, a, sale);
+  if (pay.mpesa > 0) d = i.mpesa_txn_id ? applyMatch(d, a, i.mpesa_txn_id, { type: 'sale', id: sale.id, confidence: 1, why: 'said' }, false) : confirmWaiting(d, a, sale);
   return { data: d, sale: d.sales.find((s) => s.id === sale.id) as Sale };
 }
 /** An M-Pesa message that arrived before the sale was tapped confirms it straight away. */
@@ -566,6 +584,18 @@ export function applyMatch(d0: FruitData, a: Actor, txn_id: ID, m: Match, person
   return person ? audit(d, a, 'match', 'mpesa_txns', t.id, { to: m.type }) : d;
 }
 export const ignoreTxn = (d: FruitData, a: Actor, id: ID): FruitData => { need(a, 'reconcile'); return audit(patch(d, 'mpesa_txns', id, { status: 'ignored' }), a, 'ignore', 'mpesa_txns', id, { was: { status: d.mpesa_txns.find((t) => t.id === id)?.status } }); };
+/** Somebody said what a payment bought: the sale is written for exactly the money that came in, under the payer's own name when the book knows them. */
+export function describePayment(d: FruitData, a: Actor, txn_id: ID, items: SaleItem[], customer_id?: ID | null): { data: FruitData; sale: Sale } {
+  const t = find(d, 'mpesa_txns', txn_id, ['The payment', 'malipo hayo']);
+  if (t.status === 'matched') fail('already', 'This payment is already written down.', 'Malipo haya yameshaandikwa.');
+  return recordSale(d, a, { items, method: 'mpesa', customer_id: customer_id ?? payerCustomer(d, t)?.id ?? null, total_kes: t.amount_kes, mpesa_txn_id: t.id });
+}
+/** The app put a payment to a debt, an order or a sale it was not for: it waits for a word again. */
+export function reopenPayment(d: FruitData, a: Actor, txn_id: ID): FruitData {
+  need(a, 'reconcile');
+  const t = find(d, 'mpesa_txns', txn_id, ['The payment', 'malipo hayo']);
+  return t.status === 'matched' ? unmatch(d, a, t) : patch(d, 'mpesa_txns', t.id, { status: 'unmatched' });
+}
 /** M-Pesa sales nobody has confirmed after 15 minutes. */
 export const pendingMpesa = (d: FruitData, at = Date.now()): Sale[] => liveSales(d.sales).filter((s) => s.mpesa_status === 'pending' && at - Date.parse(s.created_at) > 15 * 60_000);
 
@@ -622,18 +652,22 @@ export function saveCustomer(d: FruitData, a: Actor, c: Partial<Customer>) {
   if (a.kind !== 'system') need(a, 'customers');
   needName(c.name, 'The customer');
   if (a.role !== 'owner' && c.credit_limit_kes !== undefined && c.credit_limit_kes !== (d.customers.find((x) => x.id === c.id)?.credit_limit_kes ?? 0)) fail('not_allowed', 'Only the owner sets credit limits.', 'Ni mmiliki tu anayeweka kikomo cha deni.');
-  return save(d, a, 'customers', phoned(c), { name: '', nickname: '', phone: '', kind: 'regular', location_text: '', landmark: '', zone: '', credit_limit_kes: 0, notes: '' });
+  const old = d.customers.find((x) => x.id === c.id);
+  const r = save(d, a, 'customers', phoned(c), { name: '', nickname: '', phone: '', kind: 'regular', location_text: '', landmark: '', zone: '', credit_limit_kes: 0, notes: '' });
+  return old ? { ...r, data: audit(r.data, a, 'edit', 'customers', r.id, { was: before(old, c) }) } : r;
 }
+/** The old values of the fields a change touches, so undo can put them back. */
+const before = <T extends object>(old: T, change: Partial<T>): Partial<T> => Object.fromEntries(Object.keys(change).filter((k) => k !== 'id' && k !== 'created_at' && change[k as keyof T] !== undefined).map((k) => [k, old[k as keyof T] ?? null])) as Partial<T>;
 export function saveStaff(d: FruitData, a: Actor, s: Partial<Staff>) {
   need(a, 'staff_admin'); needName(s.name, 'This person');
   const old = d.staff.find((x) => x.id === s.id);
   if (old?.role === 'owner' && (s.active === false || (s.role && s.role !== 'owner')) && d.staff.filter((x) => x.role === 'owner' && x.active).length < 2) fail('last_owner', 'The business needs an owner.', 'Biashara inahitaji mmiliki.');
   const r = save(d, a, 'staff', phoned(s), { name: '', phone: '', role: 'seller', active: true, food_cert_expires_on: null, photo: null, permissions: {} });
-  return { ...r, data: audit(r.data, a, old ? 'change' : 'add', 'staff', r.id, { role: s.role, active: s.active }) };
+  return { ...r, data: audit(r.data, a, old ? 'change' : 'add', 'staff', r.id, { role: s.role, active: s.active, ...(old ? { was: before(old, s) } : {}) }) };
 }
 export function saveBusiness(d: FruitData, a: Actor, b: Partial<Business>): FruitData {
   need(a, 'settings'); needName(b.name, 'The business');
-  return patch(d, 'businesses', biz(d).id, phoned(b));
+  return audit(patch(d, 'businesses', biz(d).id, phoned(b)), a, 'settings', 'businesses', biz(d).id, { was: before(biz(d), b) });
 }
 export function markCompliance(d: FruitData, a: Actor, item_id: ID, done_on: string, note = '', proof: string | null = null): FruitData {
   need(a, 'compliance');
@@ -645,6 +679,62 @@ export function saveCompliance(d: FruitData, a: Actor, c: { id?: ID; kind: Compl
   need(a, 'compliance');
   return save(d, a, 'compliance_items', { ...c, subject_type: c.subject_id ? 'staff' : null }, { kind: c.kind, subject_type: null, subject_id: null, interval_days: 365, last_done_on: null, next_due_on: c.next_due_on, note: null });
 }
+
+// ── The calendar, what the agent remembers, gifts ──────────────────────────────────────────────────────────────────
+/** Whose calendar: the owner's own and everyone's; a member of staff changes only their own. */
+const ownEvent = (a: Actor, e: Pick<CalendarEvent, 'staff_id'>) => { if (a.role !== 'owner' && e.staff_id !== a.id) fail('not_yours', 'That one is not yours to change.', 'Hiyo si yako kubadilisha.'); };
+/** The events a person sees: their own, and those for everyone. The owner also sees what is booked for the staff. */
+export const eventsFor = (d: FruitData, a: Pick<Actor, 'id' | 'role'>): CalendarEvent[] => d.calendar_events.filter((e) => !e.deleted_at && (a.role === 'owner' || e.staff_id === null || e.staff_id === a.id));
+/** The events that ring on this person's phone. */
+export const ringsFor = (d: FruitData, id: ID | null): CalendarEvent[] => d.calendar_events.filter((e) => !e.deleted_at && (e.staff_id === null || e.staff_id === id));
+export function saveEvent(d: FruitData, a: Actor, e: Partial<CalendarEvent>): { data: FruitData; id: ID } {
+  if (e.title !== undefined && !e.title.trim()) fail('need_title', 'Say what it is for.', 'Sema ni ya nini.');
+  const old = d.calendar_events.find((x) => x.id === e.id);
+  if (!old && !e.starts_on) fail('need_day', 'Choose a day.', 'Chagua siku.');
+  ownEvent(a, old ?? { staff_id: e.staff_id === undefined ? a.id : e.staff_id });
+  const row: Partial<CalendarEvent> = {
+    ...e, ...(e.title === undefined ? {} : { title: e.title.replace(/\s+/g, ' ').trim().slice(0, 120) }), ...(e.repeat_every === undefined ? {} : { repeat_every: Math.min(365, Math.max(1, Math.round(e.repeat_every) || 1)) }),
+    ...(e.alarm_before === undefined ? {} : { alarm_before: Math.min(10_080, Math.max(0, Math.round(e.alarm_before) || 0)) }), ...(e.alarm_sound === undefined || isSound(e.alarm_sound) ? {} : { alarm_sound: null }),
+  };
+  const r = save(d, a, 'calendar_events', row, { title: '', notes: '', kind: 'other', starts_on: '', start_time: null, repeat: 'none', repeat_every: 1, repeat_until: null, alarm: true, alarm_before: 0, alarm_sound: null, remind_days: [], done_dates: [], made_by: a.kind === 'assistant' ? 'agent' : 'person', staff_id: a.id, deleted_at: null });
+  return { id: r.id, data: old ? audit(r.data, a, 'move_event', 'calendar_events', r.id, { was: before(old, row) }) : audit(r.data, a, 'book', 'calendar_events', r.id, { was: { deleted_at: now(a) } }) };
+}
+export function dropEvent(d: FruitData, a: Actor, id: ID): FruitData {
+  const e = find(d, 'calendar_events', id, ['That event', 'tukio hilo']);
+  ownEvent(a, e);
+  return audit(patch(d, 'calendar_events', id, { deleted_at: now(a) }), a, 'drop_event', 'calendar_events', id, { was: { deleted_at: null } });
+}
+/** One day of it is done (or not after all). Whoever it rings for may answer it. */
+export function finishEvent(d: FruitData, a: Actor, id: ID, day: string, done = true): FruitData {
+  const e = find(d, 'calendar_events', id, ['That event', 'tukio hilo']);
+  if (e.staff_id !== null) ownEvent(a, e);
+  const days = new Set(e.done_dates);
+  if (done) days.add(day); else days.delete(day);
+  return audit(patch(d, 'calendar_events', id, { done_dates: [...days].sort() }), a, 'finish_event', 'calendar_events', id, { was: { done_dates: e.done_dates } });
+}
+export function keepInMind(d: FruitData, a: Actor, m: { text: string; about?: FruitData['memories'][number]['about']; about_id?: ID | null }): { data: FruitData; id: ID } {
+  const text = m.text.replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!text) fail('empty', 'Tell me what to remember.', 'Niambie nikumbuke nini.');
+  const row = { ...base(a), text, about: m.about ?? null, about_id: m.about_id ?? null, staff_id: a.id, deleted_at: null };
+  return { id: row.id, data: audit(add(d, 'memories', row), a, 'remember', 'memories', row.id, { was: { deleted_at: now(a) } }) };
+}
+export const forgetMemory = (d: FruitData, a: Actor, id: ID): FruitData => audit(patch(d, 'memories', id, { deleted_at: now(a) }), a, 'forget', 'memories', id, { was: { deleted_at: null } });
+/** What a person may read back: the owner everything, the staff what they themselves asked it to keep. */
+export const memoriesFor = (d: FruitData, a: Pick<Actor, 'id' | 'role'>): FruitData['memories'] => d.memories.filter((m) => !m.deleted_at && (a.role === 'owner' || m.staff_id === a.id));
+/** A gift for coming back. When the gift is something from the stall, it leaves the stock as given away. */
+export function giveReward(d0: FruitData, a: Actor, r: { customer_id: ID; gift: string; visits: number; price_item_id?: ID | null }): FruitData {
+  need(a, 'customers');
+  find(d0, 'customers', r.customer_id, ['The customer', 'mteja huyo']);
+  let d = d0;
+  const item = r.price_item_id ? d.price_items.find((i) => i.id === r.price_item_id && i.product_id) : undefined;
+  if (item?.product_id) { d = makeMissingCups(d, a, item, item.qty); d = recordSpoilage(d, { ...a, role: 'owner' }, { product_id: item.product_id, qty: item.qty, reason: 'gift', kind: 'give' }).data; }
+  const row = { ...base(a), customer_id: r.customer_id, gift: r.gift.trim().slice(0, 120), visits: r.visits, staff_id: a.id, deleted_at: null };
+  return audit(add(d, 'rewards', row), a, 'gift', 'rewards', row.id, { was: { deleted_at: now(a) } });
+}
+/** What the agent did, in its own words, so it can say later what happened. */
+export const logAgent = (d: FruitData, a: Actor, tool: string, args: unknown, text: string, money: number | null = null): FruitData =>
+  add(d, 'agent_actions', { ...base(a), profile: a.role === 'owner' ? 'owner' : 'staff', on_behalf_of: a.id, tool, args, result: { text }, money_kes: money, confirmed_at: null, undo_of: null });
+
 export function markRead(d: FruitData, a: Actor): FruitData {
   return { ...d, notifications: d.notifications.map((n) => (n.read_at ? n : { ...n, read_at: now(a) })) };
 }
@@ -791,7 +881,10 @@ function steps(d: FruitData, a: Actor, from: string): Step[] {
   }
   return out;
 }
-const UNDO_NAMES: Record<string, Named> = { markdown: ['the lower price', 'bei iliyoshushwa'], price: ['the new price', 'bei mpya'], renew: ['the licence date', 'tarehe ya leseni'], delete: ['the deleted expense', 'matumizi yaliyofutwa'], ignore: ['setting that payment aside', 'kuweka malipo hayo kando'] };
+const UNDO_NAMES: Record<string, Named> = { markdown: ['the lower price', 'bei iliyoshushwa'], price: ['the new price', 'bei mpya'], renew: ['the licence date', 'tarehe ya leseni'], delete: ['the deleted expense', 'matumizi yaliyofutwa'], ignore: ['setting that payment aside', 'kuweka malipo hayo kando'],
+  edit: ['the change to the customer', 'badiliko la mteja'], change: ['the change to that person', 'badiliko la mfanyakazi huyo'], settings: ['the change in Settings', 'badiliko la Mipangilio'],
+  book: ['what was booked last', 'kilichopangwa mwisho'], move_event: ['the change in the calendar', 'badiliko la kalenda'], drop_event: ['taking it off the calendar', 'kuondoa kwenye kalenda'], finish_event: ['marking it done', 'kuandika kuwa imekamilika'],
+  remember: ['what I was asked to remember', 'nilichoombwa kukumbuka'], forget: ['forgetting that', 'kusahau hilo'], gift: ['the gift', 'zawadi'] };
 /** Take back what this person just did. The owner, when that is more than ten minutes ago, takes back the last thing anyone did today.
  *  `at`: exactly the action of that moment (the Undo on a message), never a newer or an older one. `sale`: the last sale. */
 export function undoLast(d: FruitData, a: Actor, { at, sale }: { at?: string; sale?: boolean } = {}): { data: FruitData; what: Named } {
