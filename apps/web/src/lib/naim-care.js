@@ -4,17 +4,21 @@
 //
 //   const care = naimCare({ name: 'Duka System', mark: '/icon.svg', look: {…}, lang: () => 'en', records: () => download() })
 //   care.who('owner' | 'staff' | null)   who is signed in; nothing shows and nothing is asked until someone is
-//   care.hold(true | false)              step aside for something that may not wait (an alarm that rings), then come back
+//   care.hold(true | false)              step aside for something that may not wait (an alarm that rings), then come back; the lock never does
 //   care.place(element | null)           where the line about a payment goes; without it, the top of the page
 //
 // What a client pays for (28 and 29 Dec 2026): a switch in NAIM COMMAND → Client apps goes off when one thing is not paid: the
 // care plan, and in the Naim CRM the AI subscription, the database or the server too. The owner reads "Payment past due" in
 // red, with a button that sends the M-Pesa prompt for exactly that; paid, it is on again by itself. The app keeps working;
-// what needs that service stops, and an unpaid care plan locks the app three days later.
+// what needs that service stops. A care plan is paid first, then used (founder, 29 Dec 2026): the morning after an unpaid
+// evening the notice shows and the assistant stops; two days later (a monthly plan: at once) the whole app locks, for
+// everyone, and it sends no notification and rings no alarm until it is paid.
 //   care.services()                      { ai, db, vps }: true unless switched off; the same object until one changes
-//   care.agent()                         may the assistant answer? It needs the AI subscription and the VPS
-//   care.subscribe(fn)                   called when a switch changes; returns the function that stops it
-//   care.paused(element)                 shows there what is past due while the assistant is off (made to be a React ref)
+//   care.agent()                         may the assistant answer? It needs the AI subscription, the VPS and a paid care plan
+//   care.locked()                        is the whole app locked? Then nothing of it may ring or notify, signed in or not
+//   care.subscribe(fn)                   called when one of these changes; returns the function that stops it
+//   care.paused(element)                 shows there what is past due while the assistant is off (made to be a React ref); an
+//                                        unpaid care plan stands at the top of the app, on every page
 //   care.why()                           the same in one sentence, for a message or a voice
 //
 // The portal decides everything (GET, POST /api/app/care; it knows the app by its web address) and an app that is not
@@ -33,14 +37,14 @@ const WORDS = {
     past_h: 'Payment past due', past_p: (what, use) => `Your subscription payment is past due. Pay your overdue payment for ${what} to keep using ${use}.`,
     due_h: 'Payment due today', due_p: (what, use) => `Your subscription payment is due today. Pay for ${what} to keep using ${use}.`,
     total_is: (m) => `Total: ${m}`, total_p: 'This is the total exact amount. It covers the service payment, the 16% tax and the transaction costs.',
-    past_locks: (d) => `The app locks on ${d} at 6:00 AM.`, past_locked: 'The app is locked. It opens by itself as soon as M-Pesa confirms the payment, and everything you saved is safe.',
+    past_locks: (d) => `The app locks on ${d} at 6:00 AM.`, stopped: (a) => `${a} has stopped.`, rest: (m) => `${m} more, from missed days, comes with your next payments in small parts.`, past_locked: 'The app is locked. It opens by itself as soon as M-Pesa confirms the payment, and everything you saved is safe.',
     ai: ['AI subscription', 'AI Subscription'], db: ['Supabase database subscription', 'Supabase Database'], vps: ['server hosting', 'Server Hosting'], use_db: 'the Naim database',
     c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'],
     pay_for: (what) => `Pay for ${what}`,
     bar_staff: 'There is a message for the owner. Please ask them to open the app.', bar_paid: (m) => `${m} received. Thank you.`,
     h_due: 'Your care plan is due', p_due: (when) => `Please pay ${when}.`,
     h_staff: 'The app is locked for now', p_staff: 'It opens by itself when the owner pays the care plan. Everything you saved is safe.',
-    total: 'To pay', earlier: (n) => `${n} earlier`, week: (d) => `Week of ${d}`,
+    total: 'To pay', earlier: (n) => `${n} earlier`, week: (d) => `Week of ${d}`, month: (d) => `Month from ${d}`,
     pay: 'Pay now', pay_full: (m) => `Pay ${m} with M-Pesa`, pay_staff: 'Send the request to the owner’s phone', sending: 'Sending the prompt…',
     to: (n) => `The M-Pesa prompt goes to the phone ending ${n}.`,
     h_wait: 'Check the phone', p_wait: (n) => `Enter your M-Pesa PIN on the phone ending ${n}. This page follows by itself.`, p_wait_staff: 'The owner’s phone is asking for the M-Pesa PIN. This page follows by itself.',
@@ -48,7 +52,7 @@ const WORDS = {
     error: 'M-Pesa did not accept the prompt. Try again in a minute.', soon: 'A prompt was just sent. Wait a few seconds, then try again.', hour: 'That is four prompts this hour. Wait a little, or message us on WhatsApp.', day: 'That is ten prompts today. Message us on WhatsApp and we will help you pay.',
     offline: 'No internet. Connect, then try again.', nothing: 'Nothing is due any more.',
     h_paid: 'Paid. Thank you.', h_open: 'Paid. The app is open.', code: (c) => `M-Pesa ${c}`, receipt: 'Download the receipt', slip: 'Receipt', done: 'Done', enter: 'Open the app', later: 'Later', close: 'Close',
-    na_h: (a) => `${a} is not available right now`, na_p: 'Everything else in the app works. The owner can see more in the app.',
+    na_h: (a) => `${a} is not available right now`, na_p: 'Everything else in the app works. The owner can see more in the app.', na_care: 'It comes back by itself as soon as the care plan is paid. The payment is at the top of the app.',
     records: 'Download my records', help: 'Message us', hello: (n) => `Hello Naim Automation Systems, this is about the care plan of ${n}.`,
   },
   sw: {
@@ -57,14 +61,14 @@ const WORDS = {
     past_h: 'Malipo yamechelewa', past_p: (what, use) => `Malipo yako yamepita tarehe yake. Lipa deni la ${what} ili uendelee kutumia ${use}.`,
     due_h: 'Malipo ni leo', due_p: (what, use) => `Malipo yako yanatakiwa leo. Lipa ${what} ili uendelee kutumia ${use}.`,
     total_is: (m) => `Jumla: ${m}`, total_p: 'Hiki ndicho kiasi kamili. Kinajumuisha malipo ya huduma, kodi ya 16% na gharama za muamala.',
-    past_locks: (d) => `App itafungwa ${d} saa 12 asubuhi.`, past_locked: 'App imefungwa. Itafunguka yenyewe mara tu M-Pesa ikithibitisha malipo, na rekodi zako zote ziko salama.',
+    past_locks: (d) => `App itafungwa ${d} saa 12 asubuhi.`, stopped: (a) => `${a} imesimama.`, rest: (m) => `${m} nyingine, za siku ulizokosa, zitakuja na malipo yajayo kwa sehemu ndogo.`, past_locked: 'App imefungwa. Itafunguka yenyewe mara tu M-Pesa ikithibitisha malipo, na rekodi zako zote ziko salama.',
     ai: ['AI', 'AI'], db: ['hifadhidata ya Supabase', 'hifadhidata ya Supabase'], vps: ['seva', 'seva'], use_db: 'hifadhidata',
     c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'],
     pay_for: (what) => `Lipa ${what}`,
     bar_staff: 'Kuna ujumbe wa mwenye biashara. Tafadhali mwambie afungue app.', bar_paid: (m) => `${m} zimepokelewa. Asante.`,
     h_due: 'Malipo ya huduma yamefika', p_due: (when) => `Tafadhali lipa ${when}.`,
     h_staff: 'App imefungwa kwa sasa', p_staff: 'Itafunguka yenyewe mwenye biashara akilipa huduma. Rekodi zote ziko salama.',
-    total: 'Jumla ya kulipa', earlier: (n) => `${n} za awali`, week: (d) => `Wiki ya ${d}`,
+    total: 'Jumla ya kulipa', earlier: (n) => `${n} za awali`, week: (d) => `Wiki ya ${d}`, month: (d) => `Mwezi kuanzia ${d}`,
     pay: 'Lipa sasa', pay_full: (m) => `Lipa ${m} kwa M-Pesa`, pay_staff: 'Tuma ombi kwenye simu ya mwenye biashara', sending: 'Tunatuma ombi…',
     to: (n) => `Ombi la M-Pesa litaenda kwenye simu inayoishia ${n}.`,
     h_wait: 'Angalia simu', p_wait: (n) => `Weka PIN yako ya M-Pesa kwenye simu inayoishia ${n}. Ukurasa huu utaendelea wenyewe.`, p_wait_staff: 'Simu ya mwenye biashara inaomba PIN ya M-Pesa. Ukurasa huu utaendelea wenyewe.',
@@ -72,7 +76,7 @@ const WORDS = {
     error: 'M-Pesa haikukubali ombi. Jaribu tena baada ya dakika moja.', soon: 'Ombi limetumwa sasa hivi. Subiri kidogo, kisha ujaribu tena.', hour: 'Hayo ni maombi manne kwa saa hii. Subiri kidogo, au tutumie ujumbe WhatsApp.', day: 'Hayo ni maombi kumi leo. Tutumie ujumbe WhatsApp tukusaidie kulipa.',
     offline: 'Hakuna intaneti. Unganisha, kisha ujaribu tena.', nothing: 'Hakuna malipo yanayodaiwa tena.',
     h_paid: 'Imelipwa. Asante.', h_open: 'Imelipwa. App imefunguka.', code: (c) => `M-Pesa ${c}`, receipt: 'Pakua risiti', slip: 'Risiti', done: 'Sawa', enter: 'Fungua app', later: 'Baadaye', close: 'Funga',
-    na_h: (a) => `${a} haipatikani kwa sasa`, na_p: 'Mambo mengine yote kwenye app yanafanya kazi. Mwenye biashara anaweza kuona zaidi kwenye app.',
+    na_h: (a) => `${a} haipatikani kwa sasa`, na_p: 'Mambo mengine yote kwenye app yanafanya kazi. Mwenye biashara anaweza kuona zaidi kwenye app.', na_care: 'Itarudi yenyewe mara tu huduma ikilipwa. Malipo yako juu ya app.',
     records: 'Pakua rekodi zangu', help: 'Tuandikie', hello: (n) => `Habari Naim Automation Systems, ni kuhusu huduma ya ${n}.`,
   },
 }
@@ -206,9 +210,10 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   // `sending` and `problem` belong to one payment: 'care', 'ai', 'db' or 'vps'
   let role = null, view = { stage: 'open' }, asked = false, sending = '', problem = {}, held = false
   let spot = null, thanks = null, misses = 0, at = 0, timer = 0, bye = 0, drawn = '', scroll = null
-  let on = { ai: true, db: true, vps: true }, dues = []
-  try { const kept = JSON.parse(store.get(SERVED) || 'null'); on = { ...on, ...kept?.on }; dues = kept?.dues ?? [] } catch { /* not ours: everything is on */ }
-  const watchers = new Set(), panels = new Set(), allOn = () => on.ai && on.db && on.vps
+  let on = { ai: true, db: true, vps: true }, dues = [], stop = '' // `stop`: what an unpaid care plan stopped, 'notice' (the assistant) or 'locked' (everything)
+  try { const kept = JSON.parse(store.get(SERVED) || 'null'); on = { ...on, ...kept?.on }; dues = kept?.dues ?? []; stop = kept?.stop ?? '' } catch { /* not ours: everything is on */ }
+  const watchers = new Set(), panels = new Set(), allOn = () => on.ai && on.db && on.vps && !stop
+  const keep = () => store.set(SERVED, allOn() ? null : JSON.stringify({ on, stop, dues: dues.map((d) => ({ ...d, prompt: null })) }))
 
   const box = (tag) => {
     const el = document.createElement('naim-care'), root = el.attachShadow({ mode: 'open' })
@@ -238,13 +243,20 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     dues = bills ?? []
     if (paid) thanks = { id: `${paid.service} ${Date.now()}`, amount: paid.amount }
     on = { ai: next.ai !== false, db: next.db !== false, vps: next.vps !== false }
-    store.set(SERVED, allOn() ? null : JSON.stringify({ on, dues: dues.map((d) => ({ ...d, prompt: null })) }))
+    keep()
     if (Object.keys(on).every((k) => on[k] === was[k])) on = was // the same object until one changes
     else watchers.forEach((fn) => fn())
   }
-  const agentOff = () => ['ai', 'vps'].filter((k) => !on[k])
+  function halt() {
+    const next = ['notice', 'locked'].includes(view.stage) ? view.stage : ''
+    if (next === stop) return
+    stop = next
+    keep()
+    watchers.forEach((fn) => fn())
+  }
+  const agentOff = () => [...(stop ? ['care'] : []), ...['ai', 'vps'].filter((k) => !on[k])]
   function fill(panel) {
-    const off = agentOff(), html = !off.length ? '' : owner() ? `<div class="past card">${dueHtml(off)}</div>` : `<div class="off">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().na_h(helper()))}</h2><p>${W().na_p}</p></div>`
+    const off = agentOff(), bills = off.filter((k) => k !== 'care'), html = !off.length ? '' : owner() && bills.length ? `<div class="past card">${dueHtml(bills)}</div>` : `<div class="off">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().na_h(helper()))}</h2><p>${owner() ? W().na_care : W().na_p}</p></div>`
     const key = html.replace(/--gone:-\d+s/, '')
     if (panel.said !== key) { panel.said = key; panel.innerHTML = html }
   }
@@ -263,6 +275,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     misses = 0
     store.set(KEPT, locked() ? JSON.stringify({ view: { ...view, prompt: null, paid: null }, at: Date.now() }) : null)
     problem = {}
+    halt()
     const was = before.stage === 'locked'
     if (view.paid && !locked() && (was || before.prompt?.status === 'pending' || sending === 'care') && thanks?.id !== view.paid.id) thanks = { ...view.paid, opened: was }
     else if (!thanks && (view.stage === 'open' || (was && !locked()))) asked = false // nothing is due, or the office opened it
@@ -276,6 +289,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
       const kept = navigator.onLine === false && JSON.parse(store.get(KEPT) || 'null')
       if (kept && Date.now() - kept.at < DAY) view = kept.view
       else if (navigator.onLine !== false && misses > 1) view = { stage: 'open' }
+      if (kept || misses > 1) halt()
     }
     draw()
     plan()
@@ -302,7 +316,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   }
 
   /* ---------- what shows ---------- */
-  const line = (l) => (view.cycle === 'month' ? day(l.from, { month: 'long', year: 'numeric' }) : view.cycle === 'week' ? W().week(day(l.from, { day: 'numeric', month: 'long' })) : day(l.from))
+  const line = (l) => (view.cycle === 'month' || view.cycle === 'week' ? W()[view.cycle](day(l.from, { day: 'numeric', month: 'long' })) : day(l.from))
   function lines() {
     const w = W(), all = view.lines ?? [], more = all.length > 5 ? all.slice(0, -4) : [], rows = all.slice(more.length)
     return `<div class="bill num">${more.length ? `<div><span>${w.earlier(more.length)}</span><span>${kes(more.reduce((t, l) => t + l.price, 0))}</span></div>` : ''}${all.length > 1 ? rows.map((l) => `<div><span>${esc(line(l))}</span><span>${kes(l.price)}</span></div>`).join('') : ''}<div class="sum"><span>${all.length === 1 ? esc(line(all[0])) : w.total}</span><span class="amount">${kes(view.amount)}</span></div></div>`
@@ -325,8 +339,11 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   /** "Payment past due", what for, and its button: once for everything there is to pay. A bill of the CRM says its total and what is in it. */
   const isToday = (k) => k !== 'care' && bill(k).stage === 'due'
   const pastText = (k) => W()[isToday(k) ? 'due_p' : 'past_p'](named(k)[0], esc(k === 'care' ? title() : k === 'db' ? W().use_db : helper()))
+  /** Under the care plan's words: the assistant that stopped, the day the app locks, and what is still to come from missed days. */
+  const after = () => `${view.stage === 'notice' ? ` ${esc(W().stopped(helper()))}` : ''}${view.locks_on ? ` ${W().past_locks(day(view.locks_on))}` : ''}${more()}`
+  const more = () => (view.rest ? ` <span class="num">${W().rest(kes(view.rest))}</span>` : '')
   const total = (k) => (k === 'care' || !bill(k).amount ? '' : `<p class="total"><b class="num">${W().total_is(kes(bill(k).amount))}</b> ${W().total_p}</p>`)
-  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${list.every(isToday) ? W().due_h : W().past_h}</h2>${list.map((k) => `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' && view.locks_on ? ` ${W().past_locks(day(view.locks_on))}` : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}</div></div>`).join('')}</div>`
+  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${list.every(isToday) ? W().due_h : W().past_h}</h2>${list.map((k) => `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' ? after() : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}</div></div>`).join('')}</div>`
   const help = (cls = 'link') => `<a class="${cls}" target="_blank" rel="noopener" href="https://wa.me/${HELP}?text=${encodeURIComponent(W().hello(title()))}">${W().help}</a>`
   const who = () => `<div class="who">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<span>${esc(title())}</span></div>`
   const receipt = (cls, say = W().receipt) => `<a class="${cls}" href="${api}/receipt/${encodeURIComponent((thanks ?? view.paid).id)}" download>${say}</a>`
@@ -334,8 +351,8 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   function dialogHtml() {
     const w = W(), s = view.stage
     if (thanks) return `<div class="in open">${thanks.opened ? who() : ''}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${thanks.opened ? w.h_open : w.h_paid}</h1>${owner() ? `<p class="num">${kes(thanks.amount)}${thanks.code ? ` · ${esc(w.code(thanks.code))}` : ''}</p>` : ''}</div><div class="pay"><button class="big" data-do="done">${thanks.opened ? w.enter : w.done}</button>${owner() && thanks.slip ? receipt('big plain') : ''}</div></div>`
-    if (locked()) return `<div class="in">${who()}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${owner() ? w.past_h : w.h_staff}</h1><p>${owner() ? `${pastText('care')} ${w.past_locked}` : w.p_staff}</p></div><div class="pay">${owner() && view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links">${owner() && records ? `<button class="link" data-do="records">${w.records}</button>` : ''}${help()}</div></div></div>`
-    return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${s === 'due' ? w.h_due : w.past_h}</h1><p>${s === 'due' ? w.p_due(when()) : `${pastText('care')}${s === 'notice' ? ` ${w.past_locks(day(view.locks_on))}` : ''}`}</p></div><div class="pay">${s === 'due' || view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links"><button class="link" data-do="later">${pending('care') ? w.close : w.later}</button>${help()}</div></div></div>`
+    if (locked()) return `<div class="in">${who()}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${owner() ? w.past_h : w.h_staff}</h1><p>${owner() ? `${pastText('care')} ${w.past_locked}${more()}` : w.p_staff}</p></div><div class="pay">${owner() && view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links">${owner() && records ? `<button class="link" data-do="records">${w.records}</button>` : ''}${help()}</div></div></div>`
+    return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${s === 'due' ? w.h_due : w.past_h}</h1><p>${s === 'due' ? `${w.p_due(when())}${more()}` : `${pastText('care')}${after()}`}</p></div><div class="pay">${s === 'due' || view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links"><button class="link" data-do="later">${pending('care') ? w.close : w.later}</button>${help()}</div></div></div>`
   }
   /** The line at the top of the app, and whether it is a payment that is past due. The assistant's own page already shows its bills. */
   function barHtml() {
@@ -349,7 +366,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
 
   function draw() {
     for (const p of panels) if (p.getRootNode().host.isConnected) fill(p); else panels.delete(p)
-    const show = !!role && !held && (locked() || !!thanks || (asked && owner() && ['due', 'missed', 'notice'].includes(view.stage)))
+    const show = !!role && (!held || locked()) && (locked() || !!thanks || (asked && owner() && ['due', 'missed', 'notice'].includes(view.stage)))
     // the first opening of the day after a missed payment shows the notice by itself
     const seen = `${today()} ${view.stage} ${view.from}`
     if (!show && owner() && !held && ['missed', 'notice'].includes(view.stage) && store.get(SEEN) !== seen) { store.set(SEEN, seen); asked = true; return draw() }
@@ -399,7 +416,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   dlg.addEventListener('click', press)
   dlg.addEventListener('cancel', (e) => { if (locked() && !thanks) e.preventDefault() })
   // the phone's back button: "later" on a notice; the locked screen comes straight back
-  dlg.addEventListener('close', () => { if (held) return; if (thanks) return done(); if (locked()) { drawn = ''; draw() } else if (asked) { asked = false; drawn = ''; draw() } })
+  dlg.addEventListener('close', () => { if (held && !locked()) return; if (thanks) return done(); if (locked()) { drawn = ''; draw() } else if (asked) { asked = false; drawn = ''; draw() } })
   const wake = () => { if (!document.hidden && Date.now() - at > 30e3) void check() }
   document.addEventListener('visibilitychange', wake)
   window.addEventListener('online', () => void check())
@@ -417,7 +434,8 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     hold(on) { if (held === on) return; held = on; drawn = ''; draw() },
     check,
     services: () => on,
-    agent: () => on.ai && on.vps,
+    agent: () => on.ai && on.vps && !stop,
+    locked: () => stop === 'locked',
     subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn) },
     paused(el) { if (!el) return void setTimeout(draw); const [host, panel] = box('<div role="status"></div>'); host.style.color = 'inherit'; panel.addEventListener('click', press); el.replaceChildren(host); panels.add(panel); draw() },
     why: () => (owner() && agentOff().length ? `${W().past_h}. ${pastText(agentOff()[0])}` : `${W().na_h(helper())}.`),

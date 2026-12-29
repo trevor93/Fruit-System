@@ -62,8 +62,8 @@ export function AgentRunner() {
     }, 700);
     return () => clearTimeout(wait);
   }, [list, told, ready, on, live, last]);
-  // The card leaves when its reason is gone, when it was read, and by itself.
-  const still = card && list.some((n) => n.key === card.key) && screen !== 'msaidizi' && !live;
+  // The card leaves when its reason is gone, when it was read, when the agent stops (it would cover the payment notice), and by itself.
+  const still = card && on && list.some((n) => n.key === card.key) && screen !== 'msaidizi' && !live;
   useEffect(() => { if (!card) return; const x = setTimeout(() => setCard(null), card.urgent ? 20_000 : 11_000); return () => clearTimeout(x); }, [card]);
   // The sample book only: a payment comes in by itself, so the agent can be seen catching it.
   useEffect(() => {

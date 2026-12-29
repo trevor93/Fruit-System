@@ -9,6 +9,7 @@ import { addDays, at, biz, businessDay, dueNow, finishEvent, hhmm, phoneAlarms, 
 import { useApp, useUser } from '@/lib/store';
 import { useT } from '@/i18n';
 import { handAlarms, nativeAlarms, notify, playAlarm, stopSound } from '@/lib/phone';
+import { care, useLocked } from '@/lib/care';
 import { Btn } from './ui';
 
 const SNOOZE = 10 * 60_000;
@@ -35,20 +36,22 @@ export function AlarmCenter() {
   const [ringing, setRinging] = useState<Occurrence | null>(null);
   const snoozed = useRef<Array<{ o: Occurrence; at: number }>>([]);
   const rung = useRef(new Set<string>());
+  const locked = useLocked(); // the care plan is unpaid: nothing rings until it is paid (D69)
   const events = data.calendar_events;
   const sound = data.businesses.length ? alarmSound(data) : 'soko_bell';
   const brief = data.businesses[0]?.settings.brief_times;
 
   useEffect(() => {
     if (!nativeAlarms() || !user) return;
+    if (locked) return handAlarms([]);
     const send = () => { const now = new Date(); const own = phoneAlarms(ringsFor(data, user.id), now, lang, sound); handAlarms([...own, ...(user.role === 'owner' ? dayMessages(data, now, lang, user.name.split(' ')[0] ?? '') : [])].sort((a, b) => a.at - b.at).slice(0, 110)); };
     send();
     const every = setInterval(send, 3_600_000);
     return () => clearInterval(every);
-  }, [events, sound, lang, user?.id, brief]);
+  }, [events, sound, lang, user?.id, brief, locked]);
 
   useEffect(() => {
-    if (nativeAlarms() || !user) return;
+    if (nativeAlarms() || !user || locked) return setRinging(null);
     const look = () => {
       const now = new Date();
       const late = snoozed.current.find((x) => x.at <= now.getTime());
@@ -61,7 +64,7 @@ export function AlarmCenter() {
     look();
     const every = setInterval(look, 5_000);
     return () => clearInterval(every);
-  }, [user?.id]);
+  }, [user?.id, locked]);
   useEffect(() => {
     if (!ringing) return;
     void playAlarm(ringing.event.alarm_sound ?? sound, true);
@@ -69,6 +72,9 @@ export function AlarmCenter() {
     const stop = setTimeout(() => setRinging(null), SNOOZE);
     return () => { clearTimeout(stop); stopSound(); };
   }, [ringing]);
+  // a payment notice steps aside while an alarm rings, so it can be answered; the lock never does
+  const rings = !!ringing;
+  useEffect(() => { care.hold(rings); return () => care.hold(false); }, [rings]);
   if (!ringing) return null;
   const e = ringing.event;
   return createPortal(

@@ -6,6 +6,7 @@ import { naimCare } from './naim-care.js';
 import { exportAll } from '@fruit/shared';
 import { DEMO } from './env';
 import { saveFile } from './file';
+import { silentWhen } from './phone';
 import { useApp } from './store';
 
 export const care = naimCare({
@@ -16,5 +17,8 @@ export const care = naimCare({
   // the owner's records stay theirs, locked or not
   records: () => { const { data } = useApp.getState(); for (const x of exportAll(data)) void saveFile(`${data.businesses[0]?.slug ?? 'fruit'}-${x.name}`, x.csv); },
 });
-/** May the Fruit Agent answer? It needs the AI subscription and the VPS. */
+silentWhen(care.locked);
+/** May the Fruit Agent answer? Not while the care plan is unpaid. */
 export const useAgentOn = () => useSyncExternalStore(care.subscribe, care.agent);
+/** The care plan is unpaid and the whole app is locked: nothing of it rings or notifies until it is paid (D69). */
+export const useLocked = () => useSyncExternalStore(care.subscribe, care.locked);
