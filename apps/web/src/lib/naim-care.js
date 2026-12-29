@@ -31,6 +31,8 @@ const WORDS = {
     today: 'today', by: (d) => `by ${d}`, at6: '6:00 AM',
     bar_due: (m, when) => `Care plan: ${m} is due ${when}`,
     past_h: 'Payment past due', past_p: (what, use) => `Your subscription payment is past due. Pay your overdue payment for ${what} to keep using ${use}.`,
+    due_h: 'Payment due today', due_p: (what, use) => `Your subscription payment is due today. Pay for ${what} to keep using ${use}.`,
+    total_is: (m) => `Total: ${m}`, total_p: 'This is the total exact amount. It covers the service payment, the 16% tax and the transaction costs.',
     past_locks: (d) => `The app locks on ${d} at 6:00 AM.`, past_locked: 'The app is locked. It opens by itself as soon as M-Pesa confirms the payment, and everything you saved is safe.',
     ai: ['AI subscription', 'AI Subscription'], db: ['Supabase database subscription', 'Supabase Database'], vps: ['server hosting', 'Server Hosting'], use_db: 'the Naim database',
     c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'],
@@ -40,7 +42,7 @@ const WORDS = {
     h_staff: 'The app is locked for now', p_staff: 'It opens by itself when the owner pays the care plan. Everything you saved is safe.',
     total: 'To pay', earlier: (n) => `${n} earlier`, week: (d) => `Week of ${d}`,
     pay: 'Pay now', pay_full: (m) => `Pay ${m} with M-Pesa`, pay_staff: 'Send the request to the owner’s phone', sending: 'Sending the prompt…',
-    to: (m, n) => `${m}. The M-Pesa prompt goes to the phone ending ${n}.`,
+    to: (n) => `The M-Pesa prompt goes to the phone ending ${n}.`,
     h_wait: 'Check the phone', p_wait: (n) => `Enter your M-Pesa PIN on the phone ending ${n}. This page follows by itself.`, p_wait_staff: 'The owner’s phone is asking for the M-Pesa PIN. This page follows by itself.',
     cancelled: 'The prompt was cancelled on the phone. Nothing was paid.', timeout: 'Nobody answered the prompt. Nothing was paid.', failed: 'M-Pesa did not complete the payment.', short: 'There was not enough money in M-Pesa.', pin: 'The M-Pesa PIN was not right.',
     error: 'M-Pesa did not accept the prompt. Try again in a minute.', soon: 'A prompt was just sent. Wait a few seconds, then try again.', hour: 'That is four prompts this hour. Wait a little, or message us on WhatsApp.', day: 'That is ten prompts today. Message us on WhatsApp and we will help you pay.',
@@ -53,6 +55,8 @@ const WORDS = {
     today: 'leo', by: (d) => `kabla ya ${d} kuisha`, at6: 'saa 12 asubuhi',
     bar_due: (m, when) => `Malipo ya huduma: ${m}, lipa ${when}`,
     past_h: 'Malipo yamechelewa', past_p: (what, use) => `Malipo yako yamepita tarehe yake. Lipa deni la ${what} ili uendelee kutumia ${use}.`,
+    due_h: 'Malipo ni leo', due_p: (what, use) => `Malipo yako yanatakiwa leo. Lipa ${what} ili uendelee kutumia ${use}.`,
+    total_is: (m) => `Jumla: ${m}`, total_p: 'Hiki ndicho kiasi kamili. Kinajumuisha malipo ya huduma, kodi ya 16% na gharama za muamala.',
     past_locks: (d) => `App itafungwa ${d} saa 12 asubuhi.`, past_locked: 'App imefungwa. Itafunguka yenyewe mara tu M-Pesa ikithibitisha malipo, na rekodi zako zote ziko salama.',
     ai: ['AI', 'AI'], db: ['hifadhidata ya Supabase', 'hifadhidata ya Supabase'], vps: ['seva', 'seva'], use_db: 'hifadhidata',
     c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'],
@@ -62,7 +66,7 @@ const WORDS = {
     h_staff: 'App imefungwa kwa sasa', p_staff: 'Itafunguka yenyewe mwenye biashara akilipa huduma. Rekodi zote ziko salama.',
     total: 'Jumla ya kulipa', earlier: (n) => `${n} za awali`, week: (d) => `Wiki ya ${d}`,
     pay: 'Lipa sasa', pay_full: (m) => `Lipa ${m} kwa M-Pesa`, pay_staff: 'Tuma ombi kwenye simu ya mwenye biashara', sending: 'Tunatuma ombi…',
-    to: (m, n) => `${m}. Ombi la M-Pesa litaenda kwenye simu inayoishia ${n}.`,
+    to: (n) => `Ombi la M-Pesa litaenda kwenye simu inayoishia ${n}.`,
     h_wait: 'Angalia simu', p_wait: (n) => `Weka PIN yako ya M-Pesa kwenye simu inayoishia ${n}. Ukurasa huu utaendelea wenyewe.`, p_wait_staff: 'Simu ya mwenye biashara inaomba PIN ya M-Pesa. Ukurasa huu utaendelea wenyewe.',
     cancelled: 'Ombi limeghairiwa kwenye simu. Hakuna kilicholipwa.', timeout: 'Hakuna aliyejibu ombi. Hakuna kilicholipwa.', failed: 'M-Pesa haikukamilisha malipo.', short: 'Salio la M-Pesa halitoshi.', pin: 'PIN ya M-Pesa haikuwa sahihi.',
     error: 'M-Pesa haikukubali ombi. Jaribu tena baada ya dakika moja.', soon: 'Ombi limetumwa sasa hivi. Subiri kidogo, kisha ujaribu tena.', hour: 'Hayo ni maombi manne kwa saa hii. Subiri kidogo, au tutumie ujumbe WhatsApp.', day: 'Hayo ni maombi kumi leo. Tutumie ujumbe WhatsApp tukusaidie kulipa.',
@@ -96,7 +100,10 @@ button { border: 0; background: none; padding: 0 }
 .due h2 { font: inherit; font-size: 19px; line-height: 1.35; font-weight: 600; letter-spacing: -.005em }
 .one { grid-column: 1 / -1; display: grid; gap: 14px }
 .one + .one { margin-top: 14px; padding-top: 18px; border-top: 1px solid var(--n-line) }
-.one > p { padding-left: 39px; text-wrap: pretty }
+.say2 { display: grid; gap: 8px; padding-left: 39px }
+.say2 > p { text-wrap: pretty }
+.total { font-size: 14px }
+.total b { display: block; font-size: 18px; font-weight: 600 }
 .one .act2 { display: grid; gap: 10px }
 .card { border-radius: calc(var(--n-r) + 4px); padding: 22px 20px }
 .bar p { flex: 0 1 auto; min-width: 0 }
@@ -226,8 +233,8 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   /* ---------- what the app runs on ---------- */
   function serve(next, bills) {
     if (!next) return
-    // a prompt that was on the phone, and its switch is on: paid
-    const paid = dues.find((d) => d.prompt?.status === 'pending' && next[d.service] !== false), was = on
+    // a prompt that was on the phone, and its bill is gone: paid
+    const paid = dues.find((d) => d.prompt?.status === 'pending' && next[d.service] !== false && !bills?.some((b) => b.service === d.service)), was = on
     dues = bills ?? []
     if (paid) thanks = { id: `${paid.service} ${Date.now()}`, amount: paid.amount }
     on = { ai: next.ai !== false, db: next.db !== false, vps: next.vps !== false }
@@ -313,11 +320,13 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     if (pending(k)) return `<div class="wait" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${w.h_wait}</b><p>${owner() ? w.p_wait(b.phone_end) : w.p_wait_staff}</p><span class="time" style="--gone:-${Math.min(90, b.prompt.age_s ?? 0)}s" aria-hidden="true"><i></i></span></div>`
     // no phone or no amount on the agreement yet: we are asked instead
     if (!b.amount || !b.phone_end) return help('big')
-    return `${bad ? `<p class="bad" role="alert">${esc(bad)}</p>` : ''}<button class="big" data-do="pay" data-for="${k}" ${sending ? 'disabled' : ''}>${sending === k ? w.sending : !owner() ? w.pay_staff : k === 'care' && !past() ? w.pay_full(kes(b.amount)) : w.pay_for(named(k)[1])}</button>${owner() ? `<p class="note num">${w.to(kes(b.amount), b.phone_end)}</p>` : ''}`
+    return `${bad ? `<p class="bad" role="alert">${esc(bad)}</p>` : ''}<button class="big" data-do="pay" data-for="${k}" ${sending ? 'disabled' : ''}>${sending === k ? w.sending : !owner() ? w.pay_staff : k === 'care' && !past() ? w.pay_full(kes(b.amount)) : w.pay_for(named(k)[1])}</button>${owner() ? `<p class="note num">${k === 'care' ? `${kes(b.amount)}. ` : ''}${w.to(b.phone_end)}</p>` : ''}`
   }
-  /** "Payment past due", what for, and its button: once for everything that is off. */
-  const pastText = (k) => W().past_p(named(k)[0], esc(k === 'care' ? title() : k === 'db' ? W().use_db : helper()))
-  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${W().past_h}</h2>${list.map((k) => `<div class="one"><p>${pastText(k)}${k === 'care' && view.locks_on ? ` ${W().past_locks(day(view.locks_on))}` : ''}</p><div class="act2">${payPart(k)}</div></div>`).join('')}</div>`
+  /** "Payment past due", what for, and its button: once for everything there is to pay. A bill of the CRM says its total and what is in it. */
+  const isToday = (k) => k !== 'care' && bill(k).stage === 'due'
+  const pastText = (k) => W()[isToday(k) ? 'due_p' : 'past_p'](named(k)[0], esc(k === 'care' ? title() : k === 'db' ? W().use_db : helper()))
+  const total = (k) => (k === 'care' || !bill(k).amount ? '' : `<p class="total"><b class="num">${W().total_is(kes(bill(k).amount))}</b> ${W().total_p}</p>`)
+  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${list.every(isToday) ? W().due_h : W().past_h}</h2>${list.map((k) => `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' && view.locks_on ? ` ${W().past_locks(day(view.locks_on))}` : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}</div></div>`).join('')}</div>`
   const help = (cls = 'link') => `<a class="${cls}" target="_blank" rel="noopener" href="https://wa.me/${HELP}?text=${encodeURIComponent(W().hello(title()))}">${W().help}</a>`
   const who = () => `<div class="who">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<span>${esc(title())}</span></div>`
   const receipt = (cls, say = W().receipt) => `<a class="${cls}" href="${api}/receipt/${encodeURIComponent((thanks ?? view.paid).id)}" download>${say}</a>`
@@ -332,7 +341,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   function barHtml() {
     const w = W(), s = view.stage
     if (!owner()) return [s === 'notice' ? `<p>${w.bar_staff}</p>` : '', false]
-    const shown = [...panels].some((p) => p.getRootNode().host.getBoundingClientRect().height > 0), list = [...(past() ? ['care'] : []), ...(on.db ? [] : ['db']), ...(shown ? [] : agentOff())]
+    const shown = [...panels].some((p) => p.getRootNode().host.getBoundingClientRect().height > 0), off = agentOff(), list = [...(past() ? ['care'] : []), ...['db', 'ai', 'vps'].filter((k) => (!on[k] || bill(k).service) && !(shown && off.includes(k)))]
     if (list.length) return [dueHtml(list), true]
     if (s === 'due') return [`<button class="say num" data-do="look" aria-haspopup="dialog"><b>${w.bar_due(kes(view.amount), when())}</b></button><button class="act" data-do="pay" aria-label="${esc(w.pay_full(kes(view.amount)))}">${w.pay}</button>`, false]
     return [view.paid && store.get(THANKED) !== view.paid.id ? `<p class="num"><b>${w.bar_paid(kes(view.paid.amount))}</b></p>${view.paid.slip ? receipt('link', w.slip) : ''}<button class="link" data-do="thanked">${w.close}</button>` : '', false]
