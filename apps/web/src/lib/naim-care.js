@@ -39,7 +39,7 @@ const WORDS = {
     total_is: (m) => `Total: ${m}`, total_p: 'This is the total exact amount. It covers the service payment, the 16% tax and the transaction costs.',
     past_locks: (d) => `The app locks on ${d} at 6:00 AM.`, stopped: (a) => `${a} has stopped.`, rest: (m) => `${m} more, from missed days, comes with your next payments in small parts.`, past_locked: 'The app is locked. It opens by itself as soon as M-Pesa confirms the payment, and everything you saved is safe.',
     ai: ['AI subscription', 'AI Subscription'], db: ['Supabase database subscription', 'Supabase Database'], vps: ['server hosting', 'Server Hosting'], use_db: 'the Naim database',
-    c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'],
+    c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'], permit: ['the Nairobi business permit', 'the Business Permit'],
     pay_for: (what) => `Pay for ${what}`,
     bar_staff: 'There is a message for the owner. Please ask them to open the app.', bar_paid: (m) => `${m} received. Thank you.`,
     h_due: 'Your care plan is due', p_due: (when) => `Please pay ${when}.`,
@@ -63,7 +63,7 @@ const WORDS = {
     total_is: (m) => `Jumla: ${m}`, total_p: 'Hiki ndicho kiasi kamili. Kinajumuisha malipo ya huduma, kodi ya 16% na gharama za muamala.',
     past_locks: (d) => `App itafungwa ${d} saa 12 asubuhi.`, stopped: (a) => `${a} imesimama.`, rest: (m) => `${m} nyingine, za siku ulizokosa, zitakuja na malipo yajayo kwa sehemu ndogo.`, past_locked: 'App imefungwa. Itafunguka yenyewe mara tu M-Pesa ikithibitisha malipo, na rekodi zako zote ziko salama.',
     ai: ['AI', 'AI'], db: ['hifadhidata ya Supabase', 'hifadhidata ya Supabase'], vps: ['seva', 'seva'], use_db: 'hifadhidata',
-    c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'],
+    c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'], permit: ['leseni ya biashara ya Nairobi', 'leseni ya biashara'],
     pay_for: (what) => `Lipa ${what}`,
     bar_staff: 'Kuna ujumbe wa mwenye biashara. Tafadhali mwambie afungue app.', bar_paid: (m) => `${m} zimepokelewa. Asante.`,
     h_due: 'Malipo ya huduma yamefika', p_due: (when) => `Tafadhali lipa ${when}.`,
@@ -328,7 +328,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     return p.code === '1' ? w.short : p.code === '2001' ? w.pin : w[p.status] || w.failed
   }
   /** What one payment is called, [in a sentence, on its button]. */
-  const named = (k) => W()[k === 'care' ? `c_${view.cycle ?? 'care'}` : k]
+  const named = (k) => W()[k === 'care' ? view.what ?? `c_${view.cycle ?? 'care'}` : k] // `what`: a payment on signing of his own agreement (the Naim CRM's business permit)
   function payPart(k = 'care') {
     const w = W(), b = bill(k), bad = trouble(k)
     if (pending(k)) return `<div class="wait" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${w.h_wait}</b><p>${owner() ? w.p_wait(b.phone_end) : w.p_wait_staff}</p><span class="time" style="--gone:-${Math.min(90, b.prompt.age_s ?? 0)}s" aria-hidden="true"><i></i></span></div>`
