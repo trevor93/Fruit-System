@@ -42,7 +42,7 @@ const WORDS = {
     total_is: (m) => `Total: ${m}`, total_p: 'This is the total exact amount. It covers the service payment, the 16% tax and the transaction costs.',
     past_locks: (d) => `The app locks on ${d} at 6:00 AM.`, stopped: (a) => `${a} has stopped.`, rest: (m) => `${m} more, from missed days, comes with your next payments in small parts.`, past_locked: 'The app is locked. It opens by itself as soon as M-Pesa confirms the payment, and everything you saved is safe.',
     ai: ['AI subscription', 'AI Subscription'], db: ['Supabase database subscription', 'Supabase Database'], vps: ['server hosting', 'Server Hosting'], use_db: 'the Naim database',
-    c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'], permit: ['the Nairobi business permit', 'the Business Permit'],
+    c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'],
     pay_for: (what) => `Pay for ${what}`,
     past_n: (n) => `${n} payments past due`, due_n: (n) => `${n} payments due today`, open_n: (n) => `${n} payments to pay`, and: 'and',
     many_p: (what, use) => `Your subscription payments are past due. Pay for ${what} to keep using ${use}.`, many_due: (what, use) => `Your subscription payments are due. Pay for ${what} to keep using ${use}.`,
@@ -70,7 +70,7 @@ const WORDS = {
     total_is: (m) => `Jumla: ${m}`, total_p: 'Hiki ndicho kiasi kamili. Kinajumuisha malipo ya huduma, kodi ya 16% na gharama za muamala.',
     past_locks: (d) => `App itafungwa ${d} saa 12 asubuhi.`, stopped: (a) => `${a} imesimama.`, rest: (m) => `${m} nyingine, za siku ulizokosa, zitakuja na malipo yajayo kwa sehemu ndogo.`, past_locked: 'App imefungwa. Itafunguka yenyewe mara tu M-Pesa ikithibitisha malipo, na rekodi zako zote ziko salama.',
     ai: ['AI', 'AI'], db: ['hifadhidata ya Supabase', 'hifadhidata ya Supabase'], vps: ['seva', 'seva'], use_db: 'hifadhidata',
-    c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'], permit: ['leseni ya biashara ya Nairobi', 'leseni ya biashara'],
+    c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'],
     pay_for: (what) => `Lipa ${what}`,
     past_n: (n) => `Malipo ${n} yamechelewa`, due_n: (n) => `Malipo ${n} ni leo`, open_n: (n) => `Malipo ${n} ya kulipa`, and: 'na',
     many_p: (what, use) => `Malipo yako yamepita tarehe yake. Lipa ${what} ili uendelee kutumia ${use}.`, many_due: (what, use) => `Malipo yako yamefika. Lipa ${what} ili uendelee kutumia ${use}.`,
@@ -369,7 +369,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     return p.code === '1' ? w.short : p.code === '2001' ? w.pin : w[p.status] || w.failed
   }
   /** What one payment is called, [in a sentence, on its button]. */
-  const named = (k) => W()[k === 'care' ? view.what ?? `c_${view.cycle ?? 'care'}` : k] // `what`: a payment on signing of his own agreement (the Naim CRM's business permit)
+  const named = (k) => W()[k === 'care' ? `c_${view.cycle ?? 'care'}` : k]
   function payPart(k = 'care') {
     const w = W(), b = bill(k), bad = trouble(k)
     if (pending(k)) return waitPart(b)
@@ -405,10 +405,10 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const more = () => (view.rest ? ` <span class="num">${W().rest(kes(view.rest))}</span>` : '')
   const total = (k) => (k === 'care' || !bill(k).amount ? '' : `<p class="total"><b class="num">${W().total_is(kes(bill(k).amount))}</b> ${W().total_p}</p>`)
   const headOf = (list) => (list.length > 1 ? W()[list.every(isToday) ? 'due_n' : list.some(isToday) ? 'open_n' : 'past_n'](list.length) : list.every(isToday) ? W().due_h : W().past_h)
-  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${headOf(list)}</h2>${(dues.length > 1 && list.some((k) => k !== 'care') ? [...list.filter((k) => k === 'care'), 'many'] : list).map((k) => (k === 'many' ? manyHtml() : `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' ? after() : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}${pending(k) || !bill(k).amount || view.what === 'permit' && k === 'care' ? '' : invoice(k)}</div></div>`)).join('')}</div>`
+  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${headOf(list)}</h2>${(dues.length > 1 && list.some((k) => k !== 'care') ? [...list.filter((k) => k === 'care'), 'many'] : list).map((k) => (k === 'many' ? manyHtml() : `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' ? after() : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}${pending(k) || !bill(k).amount ? '' : invoice(k)}</div></div>`)).join('')}</div>`
   const help = (cls = 'link') => `<a class="${cls}" target="_blank" rel="noopener" href="https://wa.me/${HELP}?text=${encodeURIComponent(W().hello(title()))}">${W().help}</a>`
   const who = () => `<div class="who">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<span>${esc(title())}</span></div>`
-  /** The receipt or the invoice of a payment M-Pesa confirmed. The business permit has no invoice: it is not a sale. */
+  /** The receipt or the invoice of a payment M-Pesa confirmed. */
   const slip = (p, cls, kind = 'receipt', say = W()[kind]) => `<a class="${cls}" href="${api}/${kind}/${encodeURIComponent(p.id)}" download>${say}</a>`
   const thanked = (id) => (store.get(THANKED) || '').split(',').includes(id)
   /** The last payments, for the line at the top: his bills' and the care plan's, each until he closes it or its thank-you. */
@@ -417,12 +417,12 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
 
   function dialogHtml() {
     const w = W(), s = view.stage
-    if (thanks) return `<div class="in open">${thanks.opened ? who() : ''}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${thanks.opened ? w.h_open : w.h_paid}</h1>${owner() ? `<p class="num">${kes(thanks.amount)}${thanks.code ? ` · ${esc(w.code(thanks.code))}` : ''}</p>${thanks.what?.length ? `<p>${w.paid_for(and(thanks.what.map((k) => named(k)[1])))}</p>` : ''}` : ''}</div><div class="pay"><button class="big" data-do="done">${thanks.opened ? w.enter : w.done}</button>${owner() && thanks.slip ? `${slip(thanks, 'big plain')}${view.what === 'permit' && !thanks.what ? '' : `<div class="links">${slip(thanks, 'link', 'invoice')}</div>`}` : ''}</div></div>`
+    if (thanks) return `<div class="in open">${thanks.opened ? who() : ''}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${thanks.opened ? w.h_open : w.h_paid}</h1>${owner() ? `<p class="num">${kes(thanks.amount)}${thanks.code ? ` · ${esc(w.code(thanks.code))}` : ''}</p>${thanks.what?.length ? `<p>${w.paid_for(and(thanks.what.map((k) => named(k)[1])))}</p>` : ''}` : ''}</div><div class="pay"><button class="big" data-do="done">${thanks.opened ? w.enter : w.done}</button>${owner() && thanks.slip ? `${slip(thanks, 'big plain')}<div class="links">${slip(thanks, 'link', 'invoice')}</div>` : ''}</div></div>`
     if (locked()) return `<div class="in">${who()}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${owner() ? w.past_h : w.h_staff}</h1><p>${owner() ? `${pastText('care')} ${w.past_locked}${more()}` : w.p_staff}</p></div><div class="pay">${owner() && view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links">${owner() && records ? `<button class="link" data-do="records">${w.records}</button>` : ''}${careInvoice()}${help()}</div></div></div>`
     if (picking && dues.length > 1) return pickHtml()
     return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${s === 'due' ? w.h_due : w.past_h}</h1><p>${s === 'due' ? `${w.p_due(when())}${more()}` : `${pastText('care')}${after()}`}</p></div><div class="pay">${s === 'due' || view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links"><button class="link" data-do="later">${pending('care') ? w.close : w.later}</button>${careInvoice()}${help()}</div></div></div>`
   }
-  const careInvoice = () => (view.amount && view.what !== 'permit' ? invoice('care') : '')
+  const careInvoice = () => (view.amount ? invoice('care') : '')
   /** The line at the top of the app, and whether it is a payment that is past due. The assistant's own page already shows its bills. */
   function barHtml() {
     const w = W(), s = view.stage
@@ -431,7 +431,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     if (list.length) return [dueHtml(list), true]
     if (s === 'due') return [`<button class="say num" data-do="look" aria-haspopup="dialog"><b>${w.bar_due(kes(view.amount), when())}</b></button><button class="act" data-do="pay" aria-label="${esc(w.pay_full(kes(view.amount)))}">${w.pay}</button>`, false]
     const p = news()
-    return [p ? `<p class="num"><b>${w.bar_paid(kes(p.amount))}</b></p>${p.slip ? `${slip(p, 'link', 'receipt', w.slip)}${p === view.paid && view.what === 'permit' ? '' : slip(p, 'link', 'invoice', w.inv)}` : ''}<button class="link" data-do="thanked">${w.close}</button>` : '', false]
+    return [p ? `<p class="num"><b>${w.bar_paid(kes(p.amount))}</b></p>${p.slip ? `${slip(p, 'link', 'receipt', w.slip)}${slip(p, 'link', 'invoice', w.inv)}` : ''}<button class="link" data-do="thanked">${w.close}</button>` : '', false]
   }
 
   function draw() {
