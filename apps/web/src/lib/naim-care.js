@@ -13,6 +13,9 @@
 // what needs that service stops. A care plan is paid first, then used (founder, 29 Dec 2026): the morning after an unpaid
 // evening the notice shows and the assistant stops; two days later (a monthly plan: at once) the whole app locks, for
 // everyone, and it sends no notification and rings no alarm until it is paid.
+// Two or three of the CRM's bills open at once (the founder, 31 Dec 2026): the notice names each with its amount, and its button asks
+// which to pay: one, two or all together, in one M-Pesa prompt for their exact sum. Every payment has an invoice, there before he
+// pays, and a receipt once M-Pesa has confirmed it; the last ones stay in the line at the top until he closes it, three days at most.
 //   care.services()                      { ai, db, vps }: true unless switched off; the same object until one changes
 //   care.agent()                         may the assistant answer? It needs the AI subscription, the VPS and a paid care plan
 //   care.locked()                        is the whole app locked? Then nothing of it may ring or notify, signed in or not
@@ -41,6 +44,10 @@ const WORDS = {
     ai: ['AI subscription', 'AI Subscription'], db: ['Supabase database subscription', 'Supabase Database'], vps: ['server hosting', 'Server Hosting'], use_db: 'the Naim database',
     c_day: ['daily care plan service', 'Daily Care Plan Service'], c_week: ['weekly care plan service', 'Weekly Care Plan Service'], c_month: ['monthly care plan service', 'Monthly Care Plan Service'], c_care: ['care plan service', 'Care Plan Service'], permit: ['the Nairobi business permit', 'the Business Permit'],
     pay_for: (what) => `Pay for ${what}`,
+    past_n: (n) => `${n} payments past due`, due_n: (n) => `${n} payments due today`, open_n: (n) => `${n} payments to pay`, and: 'and',
+    many_p: (what, use) => `Your subscription payments are past due. Pay for ${what} to keep using ${use}.`, many_due: (what, use) => `Your subscription payments are due. Pay for ${what} to keep using ${use}.`,
+    since: (d) => `Due since ${d}`, is_today: 'Due today', is_off: 'Not paid', pick_h: 'What do you want to pay?', pick_p: (n) => `Tick one${n > 2 ? ', two or all of them' : ' or both'}. One M-Pesa prompt comes for the exact total.`, pick_all: (n) => (n > 2 ? `All ${n} together` : 'Both together'), pick_none: 'Tick a payment first',
+    paid_for: (what) => `For ${what}.`, invoice: 'See the invoice', inv: 'Invoice',
     bar_staff: 'There is a message for the owner. Please ask them to open the app.', bar_paid: (m) => `${m} received. Thank you.`,
     h_due: 'Your care plan is due', p_due: (when) => `Please pay ${when}.`,
     h_staff: 'The app is locked for now', p_staff: 'It opens by itself when the owner pays the care plan. Everything you saved is safe.',
@@ -65,6 +72,10 @@ const WORDS = {
     ai: ['AI', 'AI'], db: ['hifadhidata ya Supabase', 'hifadhidata ya Supabase'], vps: ['seva', 'seva'], use_db: 'hifadhidata',
     c_day: ['huduma ya kila siku', 'huduma ya kila siku'], c_week: ['huduma ya kila wiki', 'huduma ya kila wiki'], c_month: ['huduma ya kila mwezi', 'huduma ya kila mwezi'], c_care: ['huduma', 'huduma'], permit: ['leseni ya biashara ya Nairobi', 'leseni ya biashara'],
     pay_for: (what) => `Lipa ${what}`,
+    past_n: (n) => `Malipo ${n} yamechelewa`, due_n: (n) => `Malipo ${n} ni leo`, open_n: (n) => `Malipo ${n} ya kulipa`, and: 'na',
+    many_p: (what, use) => `Malipo yako yamepita tarehe yake. Lipa ${what} ili uendelee kutumia ${use}.`, many_due: (what, use) => `Malipo yako yamefika. Lipa ${what} ili uendelee kutumia ${use}.`,
+    since: (d) => `Tangu ${d}`, is_today: 'Leo', is_off: 'Haijalipwa', pick_h: 'Unataka kulipa nini?', pick_p: (n) => `Chagua moja${n > 2 ? ', mawili au yote' : ' au yote mawili'}. Ombi moja la M-Pesa litakuja kwa jumla kamili.`, pick_all: (n) => `Yote ${n === 2 ? 'mawili' : n === 3 ? 'matatu' : n} pamoja`, pick_none: 'Chagua malipo kwanza',
+    paid_for: (what) => `Kwa ${what}.`, invoice: 'Ona ankara', inv: 'Ankara',
     bar_staff: 'Kuna ujumbe wa mwenye biashara. Tafadhali mwambie afungue app.', bar_paid: (m) => `${m} zimepokelewa. Asante.`,
     h_due: 'Malipo ya huduma yamefika', p_due: (when) => `Tafadhali lipa ${when}.`,
     h_staff: 'App imefungwa kwa sasa', p_staff: 'Itafunguka yenyewe mwenye biashara akilipa huduma. Rekodi zote ziko salama.',
@@ -109,6 +120,27 @@ button { border: 0; background: none; padding: 0 }
 .total { font-size: 14px }
 .total b { display: block; font-size: 18px; font-weight: 600 }
 .one .act2 { display: grid; gap: 10px }
+.one .act2 .link { justify-self: center }
+.rows { display: grid; margin: 2px 0 4px }
+.rows div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-top: 1px solid var(--n-line) }
+.rows div:first-child { border-top: 0 }
+.rows b { font-weight: 600 }
+.rows small, .opt small { display: block; font-size: 13.5px; font-weight: 400; opacity: .82 }
+.rows span + b { white-space: nowrap }
+.card .rows { margin-left: -39px } /* a narrow card: the names keep one line */
+
+/* which payments: one, two or all of them together */
+.pick { display: grid; border: 1px solid var(--n-line); border-radius: var(--n-r); padding: 0; background: var(--n-card); overflow: hidden }
+.opt { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; min-height: 62px; padding: 10px 16px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: background .18s }
+.opt + .opt { border-top: 1px solid var(--n-line) }
+.opt:has(:checked) { background: color-mix(in srgb, var(--n-go) 12%, transparent) }
+.opt b { font-weight: 600 }
+.opt > b { font-size: 17px; white-space: nowrap }
+.opt.all { min-height: 52px }
+.opt input { appearance: none; -webkit-appearance: none; display: grid; place-content: center; width: 24px; height: 24px; margin: 0; border: 2px solid var(--n-dim); border-radius: 7px; cursor: pointer; transition: background .16s, border-color .16s }
+.opt input::before { content: ''; width: 13px; height: 13px; background: var(--n-on); clip-path: polygon(14% 47%, 0 62%, 40% 98%, 100% 21%, 85% 8%, 39% 68%); transform: scale(0); transition: transform .2s var(--n-ease) }
+.opt input:checked { background: var(--n-go); border-color: var(--n-go) }
+.opt input:checked::before { transform: scale(1) }
 .card { border-radius: calc(var(--n-r) + 4px); padding: 22px 20px }
 .bar p { flex: 0 1 auto; min-width: 0 }
 .bar .say { text-align: left; min-height: 44px }
@@ -210,6 +242,8 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   // `sending` and `problem` belong to one payment: 'care', 'ai', 'db' or 'vps'
   let role = null, view = { stage: 'open' }, asked = false, sending = '', problem = {}, held = false
   let spot = null, thanks = null, misses = 0, at = 0, timer = 0, bye = 0, drawn = '', scroll = null
+  // `picking`: the bills he ticks, while he chooses; `settled`: the last bills M-Pesa confirmed; `papers`: what an invoice's address ends with
+  let picking = null, settled = null, papers = ''
   let on = { ai: true, db: true, vps: true }, dues = [], stop = '' // `stop`: what an unpaid care plan stopped, 'notice' (the assistant) or 'locked' (everything)
   try { const kept = JSON.parse(store.get(SERVED) || 'null'); on = { ...on, ...kept?.on }; dues = kept?.dues ?? []; stop = kept?.stop ?? '' } catch { /* not ours: everything is on */ }
   const watchers = new Set(), panels = new Set(), allOn = () => on.ai && on.db && on.vps && !stop
@@ -236,12 +270,18 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const pending = (k) => bill(k).prompt?.status === 'pending', waiting = () => ['care', 'ai', 'db', 'vps'].some(pending)
 
   /* ---------- what the app runs on ---------- */
-  function serve(next, bills) {
+  function serve(next, bills, last) {
     if (!next) return
-    // a prompt that was on the phone, and its bill is gone: paid
-    const paid = dues.find((d) => d.prompt?.status === 'pending' && next[d.service] !== false && !bills?.some((b) => b.service === d.service)), was = on
+    settled = last ?? null
+    // a prompt that was on the phone, and its bill is gone: paid (one prompt may have been for several)
+    const paid = dues.filter((d) => d.prompt?.status === 'pending' && next[d.service] !== false && !bills?.some((b) => b.service === d.service)), was = on
     dues = bills ?? []
-    if (paid) thanks = { id: `${paid.service} ${Date.now()}`, amount: paid.amount }
+    if (paid.length) {
+      const id = paid[0].prompt.id
+      thanks = { id: id ?? `${paid[0].service} ${Date.now()}`, amount: paid.reduce((t, d) => t + d.amount, 0), what: paid.map((d) => d.service), slip: !!id, code: settled?.id === id ? settled?.code : null }
+      picking = null
+    }
+    if (picking) picking = dues.length > 1 ? new Set([...picking].filter((k) => dues.some((d) => d.service === k))) : null
     on = { ai: next.ai !== false, db: next.db !== false, vps: next.vps !== false }
     keep()
     if (Object.keys(on).every((k) => on[k] === was[k])) on = was // the same object until one changes
@@ -256,7 +296,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   }
   const agentOff = () => [...(stop ? ['care'] : []), ...['ai', 'vps'].filter((k) => !on[k])]
   function fill(panel) {
-    const off = agentOff(), bills = off.filter((k) => k !== 'care'), html = !off.length ? '' : owner() && bills.length ? `<div class="past card">${dueHtml(bills)}</div>` : `<div class="off">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().na_h(helper()))}</h2><p>${owner() ? W().na_care : W().na_p}</p>${owner() ? `<button class="link" data-do="look">${W().see}</button>` : ''}</div>`
+    const off = agentOff(), bills = off.filter((k) => k !== 'care'), html = !off.length ? '' : owner() && bills.length ? `<div class="past card">${dueHtml(dues.length > 1 ? billed() : bills)}</div>` : `<div class="off">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<h2>${esc(W().na_h(helper()))}</h2><p>${owner() ? W().na_care : W().na_p}</p>${owner() ? `<button class="link" data-do="look">${W().see}</button>` : ''}</div>`
     const key = html.replace(/--gone:-\d+s/, '')
     if (panel.said !== key) { panel.said = key; panel.innerHTML = html }
   }
@@ -266,7 +306,8 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     const r = await fetch(api + path, { cache: 'no-store', signal: AbortSignal.timeout(opts.method ? 28e3 : 9e3), ...opts })
     const j = await r.json()
     if (!j.care) throw new Error(j.error || r.status)
-    serve(j.services, j.dues)
+    if (j.papers) papers = j.papers
+    serve(j.services, j.dues, j.paid)
     return j
   }
   function take(next) {
@@ -277,7 +318,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     problem = {}
     halt()
     const was = before.stage === 'locked'
-    if (view.paid && !locked() && (was || before.prompt?.status === 'pending' || sending === 'care') && thanks?.id !== view.paid.id) thanks = { ...view.paid, opened: was }
+    if (view.paid && !view.paid.old && !locked() && (was || before.prompt?.status === 'pending' || sending === 'care') && thanks?.id !== view.paid.id) thanks = { ...view.paid, opened: was }
     else if (!thanks && (view.stage === 'open' || (was && !locked()))) asked = false // nothing is due, or the office opened it
   }
   // with nobody signed in only a switch that is off is asked about: signing in may be what waits for it
@@ -299,14 +340,14 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     if (role || !allOn()) timer = setTimeout(() => (document.hidden && !waiting() ? plan() : check()), waiting() ? 4e3 : locked() ? 60e3 : misses ? 15e3 : allOn() ? 300e3 : 60e3)
   }
   /** The M-Pesa prompt for one payment, for exactly what it is. The care plan's shows its screen; a bill's stays where it was pressed. */
-  async function pay(k = 'care') {
-    if (sending || !role) return
+  async function pay(k = 'care', what = k) {
+    if (sending || !role || !what) return
     sending = k
     if (k === 'care') asked = true
     problem = {}
     draw()
     try {
-      const r = await ask(`/pay${k === 'care' ? '' : `/${k}`}`, { method: 'POST' })
+      const r = await ask(`/pay${k === 'care' ? '' : `/${what}`}`, { method: 'POST' })
       take(r.care)
       problem = r.ok ? {} : { [k]: W()[r.code] || W().error }
     } catch { problem = { [k]: navigator.onLine === false ? W().offline : W().error } }
@@ -331,11 +372,31 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const named = (k) => W()[k === 'care' ? view.what ?? `c_${view.cycle ?? 'care'}` : k] // `what`: a payment on signing of his own agreement (the Naim CRM's business permit)
   function payPart(k = 'care') {
     const w = W(), b = bill(k), bad = trouble(k)
-    if (pending(k)) return `<div class="wait" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${w.h_wait}</b><p>${owner() ? w.p_wait(b.phone_end) : w.p_wait_staff}</p><span class="time" style="--gone:-${Math.min(90, b.prompt.age_s ?? 0)}s" aria-hidden="true"><i></i></span></div>`
+    if (pending(k)) return waitPart(b)
     // no phone or no amount on the agreement yet: we are asked instead
     if (!b.amount || !b.phone_end) return help('big')
-    return `${bad ? `<p class="bad" role="alert">${esc(bad)}</p>` : ''}<button class="big" data-do="pay" data-for="${k}" ${sending ? 'disabled' : ''}>${sending === k ? w.sending : !owner() ? w.pay_staff : k === 'care' && !past() ? w.pay_full(kes(b.amount)) : w.pay_for(named(k)[1])}</button>${owner() ? `<p class="note num">${k === 'care' ? `${kes(b.amount)}. ` : ''}${w.to(b.phone_end)}</p>` : ''}`
+    return `${badPart(bad)}<button class="big" data-do="pay" data-for="${k}" ${sending ? 'disabled' : ''}>${sending === k ? w.sending : !owner() ? w.pay_staff : k === 'care' && !past() ? w.pay_full(kes(b.amount)) : w.pay_for(named(k)[1])}</button>${owner() ? `<p class="note num">${k === 'care' ? `${kes(b.amount)}. ` : ''}${w.to(b.phone_end)}</p>` : ''}`
   }
+  /** Two or three of the CRM's bills at once: which, since when and how much, and one button that asks which of them he pays. */
+  const billed = () => dues.slice().sort((a, b) => (a.due_on < b.due_on ? -1 : 1)).map((d) => d.service)
+  const and = (l) => l.join(', ').replace(/, ([^,]+)$/, ` ${W().and} $1`), sum = (l) => l.reduce((t, k) => t + bill(k).amount, 0)
+  const sinceOf = (k) => (isToday(k) ? W().is_today : bill(k).due_on && bill(k).due_on <= today() ? W().since(day(bill(k).due_on, { day: 'numeric', month: 'long' })) : W().is_off)
+  const onPhone = () => billed().filter(pending)
+  const invoice = (what, say = W().invoice) => (papers && owner() ? `<a class="link" href="${api}/invoice/${what}${esc(papers)}" download>${say}</a>` : '')
+  const waitPart = (b) => { const w = W(); return `<div class="wait" role="status"><span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span><b>${w.h_wait}</b><p>${owner() ? w.p_wait(b.phone_end) : w.p_wait_staff}</p><span class="time" style="--gone:-${Math.min(90, b.prompt.age_s ?? 0)}s" aria-hidden="true"><i></i></span></div>` }
+  const badPart = (say) => (say ? `<p class="bad" role="alert">${esc(say)}</p>` : '')
+  const manyBad = () => problem.bills || billed().map(trouble).find(Boolean)
+  const manyText = () => { const w = W(), l = billed(); return w[l.some(isToday) ? 'many_due' : 'many_p'](and(l.map((k) => named(k)[0])), and([...(l.some((k) => k !== 'db') ? [esc(helper())] : []), ...(l.includes('db') ? [w.use_db] : [])])) }
+  function manyHtml() {
+    const w = W(), list = billed(), wait = onPhone()
+    return `<div class="one"><div class="say2"><p>${manyText()}</p><div class="rows num">${list.map((k) => `<div><span><b>${named(k)[1]}</b><small>${sinceOf(k)}</small></span><b>${kes(bill(k).amount)}</b></div>`).join('')}</div><p class="total"><b class="num">${w.total_is(kes(sum(list)))}</b> ${w.total_p}</p></div><div class="act2">${wait.length ? waitPart(bill(wait[0])) : `${badPart(manyBad())}<button class="big" data-do="pick" aria-haspopup="dialog">${w.pay}</button><p class="note num">${w.to(bill(list[0]).phone_end)}</p>${invoice(list.join())}`}</div></div>`
+  }
+  function pickHtml() {
+    const w = W(), list = billed(), wait = onPhone(), got = list.filter((k) => picking.has(k)), row = (doing, k, name, small, amount, ticked) => `<label class="opt${k ? '' : ' all'}"><input type="checkbox" data-do="${doing}" ${k ? `data-for="${k}"` : ''} ${ticked ? 'checked' : ''}><span><b>${name}</b>${small ? `<small>${small}</small>` : ''}</span><b class="num">${kes(amount)}</b></label>`
+    if (wait.length) return `<div class="in"><div class="text"><h1 id="t" tabindex="-1" class="num">${kes(sum(wait))}</h1><p>${w.paid_for(and(wait.map((k) => named(k)[1])))}</p></div><div class="pay">${waitPart(bill(wait[0]))}<div class="links"><button class="link" data-do="unpick">${w.close}</button>${help()}</div></div></div>`
+    return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${w.pick_h}</h1><p>${w.pick_p(list.length)}</p></div><div class="pay"><div class="pick">${list.map((k) => row('tick', k, named(k)[1], sinceOf(k), bill(k).amount, picking.has(k))).join('')}${row('all', '', w.pick_all(list.length), '', sum(list), got.length === list.length)}</div>${badPart(manyBad())}<button class="big num" data-do="paypicked" ${sending || !got.length ? 'disabled' : ''}>${sending === 'bills' ? w.sending : got.length ? w.pay_full(kes(sum(got))) : w.pick_none}</button><p class="note num">${w.to(bill(list[0]).phone_end)}</p><div class="links"><button class="link" data-do="unpick">${w.later}</button>${got.length ? invoice(got.join()) : ''}${help()}</div></div></div>`
+  }
+
   /** "Payment past due", what for, and its button: once for everything there is to pay. A bill of the CRM says its total and what is in it. */
   const isToday = (k) => k !== 'care' && bill(k).stage === 'due'
   const pastText = (k) => W()[isToday(k) ? 'due_p' : 'past_p'](named(k)[0], esc(k === 'care' ? title() : k === 'db' ? W().use_db : helper()))
@@ -343,30 +404,39 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   const after = () => `${view.stage === 'notice' ? ` ${esc(W().stopped(helper()))}` : ''}${view.locks_on ? ` ${W().past_locks(day(view.locks_on))}` : ''}${more()}`
   const more = () => (view.rest ? ` <span class="num">${W().rest(kes(view.rest))}</span>` : '')
   const total = (k) => (k === 'care' || !bill(k).amount ? '' : `<p class="total"><b class="num">${W().total_is(kes(bill(k).amount))}</b> ${W().total_p}</p>`)
-  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${list.every(isToday) ? W().due_h : W().past_h}</h2>${list.map((k) => `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' ? after() : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}</div></div>`).join('')}</div>`
+  const headOf = (list) => (list.length > 1 ? W()[list.every(isToday) ? 'due_n' : list.some(isToday) ? 'open_n' : 'past_n'](list.length) : list.every(isToday) ? W().due_h : W().past_h)
+  const dueHtml = (list) => `<div class="due">${LOCK}<h2>${headOf(list)}</h2>${(dues.length > 1 && list.some((k) => k !== 'care') ? [...list.filter((k) => k === 'care'), 'many'] : list).map((k) => (k === 'many' ? manyHtml() : `<div class="one"><div class="say2"><p>${pastText(k)}${k === 'care' ? after() : ''}</p>${total(k)}</div><div class="act2">${payPart(k)}${pending(k) || !bill(k).amount || view.what === 'permit' && k === 'care' ? '' : invoice(k)}</div></div>`)).join('')}</div>`
   const help = (cls = 'link') => `<a class="${cls}" target="_blank" rel="noopener" href="https://wa.me/${HELP}?text=${encodeURIComponent(W().hello(title()))}">${W().help}</a>`
   const who = () => `<div class="who">${mark ? `<img src="${esc(mark)}" alt="">` : ''}<span>${esc(title())}</span></div>`
-  const receipt = (cls, say = W().receipt) => `<a class="${cls}" href="${api}/receipt/${encodeURIComponent((thanks ?? view.paid).id)}" download>${say}</a>`
+  /** The receipt or the invoice of a payment M-Pesa confirmed. The business permit has no invoice: it is not a sale. */
+  const slip = (p, cls, kind = 'receipt', say = W()[kind]) => `<a class="${cls}" href="${api}/${kind}/${encodeURIComponent(p.id)}" download>${say}</a>`
+  const thanked = (id) => (store.get(THANKED) || '').split(',').includes(id)
+  /** The last payments, for the line at the top: his bills' and the care plan's, each until he closes it or its thank-you. */
+  const news = () => (thanks ? null : [settled, view.paid].find((p) => p && (p.slip || !p.old) && !thanked(p.id)))
+  const close = (id) => store.set(THANKED, [id, ...(store.get(THANKED) || '').split(',')].filter(Boolean).slice(0, 6).join())
 
   function dialogHtml() {
     const w = W(), s = view.stage
-    if (thanks) return `<div class="in open">${thanks.opened ? who() : ''}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${thanks.opened ? w.h_open : w.h_paid}</h1>${owner() ? `<p class="num">${kes(thanks.amount)}${thanks.code ? ` · ${esc(w.code(thanks.code))}` : ''}</p>` : ''}</div><div class="pay"><button class="big" data-do="done">${thanks.opened ? w.enter : w.done}</button>${owner() && thanks.slip ? receipt('big plain') : ''}</div></div>`
-    if (locked()) return `<div class="in">${who()}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${owner() ? w.past_h : w.h_staff}</h1><p>${owner() ? `${pastText('care')} ${w.past_locked}${more()}` : w.p_staff}</p></div><div class="pay">${owner() && view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links">${owner() && records ? `<button class="link" data-do="records">${w.records}</button>` : ''}${help()}</div></div></div>`
-    return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${s === 'due' ? w.h_due : w.past_h}</h1><p>${s === 'due' ? `${w.p_due(when())}${more()}` : `${pastText('care')}${after()}`}</p></div><div class="pay">${s === 'due' || view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links"><button class="link" data-do="later">${pending('care') ? w.close : w.later}</button>${help()}</div></div></div>`
+    if (thanks) return `<div class="in open">${thanks.opened ? who() : ''}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${thanks.opened ? w.h_open : w.h_paid}</h1>${owner() ? `<p class="num">${kes(thanks.amount)}${thanks.code ? ` · ${esc(w.code(thanks.code))}` : ''}</p>${thanks.what?.length ? `<p>${w.paid_for(and(thanks.what.map((k) => named(k)[1])))}</p>` : ''}` : ''}</div><div class="pay"><button class="big" data-do="done">${thanks.opened ? w.enter : w.done}</button>${owner() && thanks.slip ? `${slip(thanks, 'big plain')}${view.what === 'permit' && !thanks.what ? '' : `<div class="links">${slip(thanks, 'link', 'invoice')}</div>`}` : ''}</div></div>`
+    if (locked()) return `<div class="in">${who()}<div class="text">${PADLOCK}<h1 id="t" tabindex="-1">${owner() ? w.past_h : w.h_staff}</h1><p>${owner() ? `${pastText('care')} ${w.past_locked}${more()}` : w.p_staff}</p></div><div class="pay">${owner() && view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links">${owner() && records ? `<button class="link" data-do="records">${w.records}</button>` : ''}${careInvoice()}${help()}</div></div></div>`
+    if (picking && dues.length > 1) return pickHtml()
+    return `<div class="in"><div class="text"><h1 id="t" tabindex="-1">${s === 'due' ? w.h_due : w.past_h}</h1><p>${s === 'due' ? `${w.p_due(when())}${more()}` : `${pastText('care')}${after()}`}</p></div><div class="pay">${s === 'due' || view.lines?.length > 1 ? lines() : ''}${payPart()}<div class="links"><button class="link" data-do="later">${pending('care') ? w.close : w.later}</button>${careInvoice()}${help()}</div></div></div>`
   }
+  const careInvoice = () => (view.amount && view.what !== 'permit' ? invoice('care') : '')
   /** The line at the top of the app, and whether it is a payment that is past due. The assistant's own page already shows its bills. */
   function barHtml() {
     const w = W(), s = view.stage
     if (!owner()) return [s === 'notice' ? `<p>${w.bar_staff}</p>` : '', false]
-    const shown = [...panels].some((p) => p.getRootNode().host.getBoundingClientRect().height > 0), off = agentOff(), list = [...(past() ? ['care'] : []), ...['db', 'ai', 'vps'].filter((k) => (!on[k] || bill(k).service) && !(shown && off.includes(k)))]
+    const shown = [...panels].some((p) => p.getRootNode().host.getBoundingClientRect().height > 0), off = agentOff(), list = [...(past() ? ['care'] : []), ...(dues.length > 1 ? (shown && off.some((k) => k !== 'care') ? [] : billed()) : ['db', 'ai', 'vps'].filter((k) => (!on[k] || bill(k).service) && !(shown && off.includes(k))))]
     if (list.length) return [dueHtml(list), true]
     if (s === 'due') return [`<button class="say num" data-do="look" aria-haspopup="dialog"><b>${w.bar_due(kes(view.amount), when())}</b></button><button class="act" data-do="pay" aria-label="${esc(w.pay_full(kes(view.amount)))}">${w.pay}</button>`, false]
-    return [view.paid && store.get(THANKED) !== view.paid.id ? `<p class="num"><b>${w.bar_paid(kes(view.paid.amount))}</b></p>${view.paid.slip ? receipt('link', w.slip) : ''}<button class="link" data-do="thanked">${w.close}</button>` : '', false]
+    const p = news()
+    return [p ? `<p class="num"><b>${w.bar_paid(kes(p.amount))}</b></p>${p.slip ? `${slip(p, 'link', 'receipt', w.slip)}${p === view.paid && view.what === 'permit' ? '' : slip(p, 'link', 'invoice', w.inv)}` : ''}<button class="link" data-do="thanked">${w.close}</button>` : '', false]
   }
 
   function draw() {
     for (const p of panels) if (p.getRootNode().host.isConnected) fill(p); else panels.delete(p)
-    const show = !!role && (!held || locked()) && (locked() || !!thanks || (asked && owner() && ['due', 'missed', 'notice'].includes(view.stage)))
+    const show = !!role && (!held || locked()) && (locked() || !!thanks || (picking && owner() && dues.length > 1) || (asked && owner() && ['due', 'missed', 'notice'].includes(view.stage)))
     // the first opening of the day after a missed payment shows the notice by itself
     const seen = `${today()} ${view.stage} ${view.from}`
     if (!show && owner() && !held && ['missed', 'notice'].includes(view.stage) && store.get(SEEN) !== seen) { store.set(SEEN, seen); asked = true; return draw() }
@@ -381,9 +451,9 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     bar.innerHTML = b
     if (!dlgEl.isConnected) document.body.append(dlgEl)
     if (!show) { if (dlg.open) dlg.close(); quiet(false); return }
-    const had = dlg.open && dlg.getRootNode().activeElement?.dataset?.do
+    const was = dlg.open && dlg.getRootNode().activeElement?.dataset, had = was && was.do && `[data-do=${was.do}]${was.for ? `[data-for=${was.for}]` : ''}`
     const full = locked() || !!thanks?.opened
-    dlg.className = `${full ? 'lock' : 'sheet'}${owner() && past() && !thanks ? ' past' : ''}`
+    dlg.className = `${full ? 'lock' : 'sheet'}${owner() && (past() || picking) && !thanks ? ' past' : ''}`
     dlg.innerHTML = d
     if (thanks?.opened) { // the padlock is seen opening
       const inn = dlg.firstElementChild
@@ -391,7 +461,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
       clearTimeout(bye); bye = setTimeout(done, 7e3)
     }
     if (!dlg.open) dlg.showModal()
-    ;((had && dlg.querySelector(`[data-do=${had}]`)) || dlg.querySelector('h1')).focus({ preventScroll: true })
+    ;((had && dlg.querySelector(had)) || dlg.querySelector('h1')).focus({ preventScroll: true })
     quiet(true)
   }
   /** The page behind does not scroll under an open screen. */
@@ -400,15 +470,20 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     if (on && scroll === null) { scroll = s.overflow; s.overflow = 'hidden' }
     if (!on && scroll !== null) { s.overflow = scroll; scroll = null }
   }
-  function done() { clearTimeout(bye); thanks = null; asked = false; draw() }
+  function done() { clearTimeout(bye); thanks = null; asked = false; picking = null; draw() }
 
   const press = (e) => {
     const { do: what, for: k } = e.target.closest?.('[data-do]')?.dataset ?? {}
     if (what === 'pay') void pay(k)
     else if (what === 'look') { asked = true; draw() }
     else if (what === 'later') { asked = false; problem = {}; draw() }
-    else if (what === 'done') done()
-    else if (what === 'thanked') { store.set(THANKED, view.paid.id); draw() }
+    else if (what === 'done') { close(thanks?.id); done() }
+    else if (what === 'thanked') { close(news()?.id); draw() }
+    else if (what === 'pick') { picking = new Set(); problem = {}; draw() }
+    else if (what === 'tick') { if (!picking.delete(k)) picking.add(k); draw() }
+    else if (what === 'all') { picking = new Set(picking.size === dues.length ? [] : billed()); draw() }
+    else if (what === 'paypicked') void pay('bills', billed().filter((x) => picking.has(x)).join())
+    else if (what === 'unpick') { picking = null; problem = {}; draw() }
     else if (what === 'records') records()
     if (thanks && e.target.closest?.('a')) clearTimeout(bye)
   }
@@ -416,7 +491,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
   dlg.addEventListener('click', press)
   dlg.addEventListener('cancel', (e) => { if (locked() && !thanks) e.preventDefault() })
   // the phone's back button: "later" on a notice; the locked screen comes straight back
-  dlg.addEventListener('close', () => { if (held && !locked()) return; if (thanks) return done(); if (locked()) { drawn = ''; draw() } else if (asked) { asked = false; drawn = ''; draw() } })
+  dlg.addEventListener('close', () => { if (held && !locked()) return; if (thanks) return done(); if (locked()) { drawn = ''; draw() } else if (picking) { picking = null; drawn = ''; draw() } else if (asked) { asked = false; drawn = ''; draw() } })
   const wake = () => { if (!document.hidden && Date.now() - at > 30e3) void check() }
   document.addEventListener('visibilitychange', wake)
   window.addEventListener('online', () => void check())
@@ -427,7 +502,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
       if (r === role) return
       const before = role
       role = r
-      if (!r) { view = { stage: 'open' }; thanks = null; asked = false; draw(); plan() } else if (!before) void check()
+      if (!r) { view = { stage: 'open' }; thanks = null; asked = false; picking = null; draw(); plan() } else if (!before) void check()
       else draw()
     },
     place(el) { if (el) { spot = el; draw() } },
@@ -438,6 +513,6 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     locked: () => stop === 'locked',
     subscribe(fn) { watchers.add(fn); return () => watchers.delete(fn) },
     paused(el) { if (!el) return void setTimeout(draw); const [host, panel] = box('<div role="status"></div>'); host.style.color = 'inherit'; panel.addEventListener('click', press); el.replaceChildren(host); panels.add(panel); draw() },
-    why: () => (owner() && agentOff().length ? `${W().past_h}. ${pastText(agentOff()[0])}` : `${W().na_h(helper())}.`),
+    why: () => (owner() && dues.length > 1 && agentOff().some((k) => k !== 'care') ? `${headOf(billed())}. ${manyText()}` : owner() && agentOff().length ? `${W().past_h}. ${pastText(agentOff()[0])}` : `${W().na_h(helper())}.`),
   }
 }
