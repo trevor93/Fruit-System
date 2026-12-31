@@ -16,6 +16,8 @@
 // Two or three of the CRM's bills open at once (the founder, 31 Dec 2026): the notice names each with its amount, and its button asks
 // which to pay: one, two or all together, in one M-Pesa prompt for their exact sum. Every payment has an invoice, there before he
 // pays, and a receipt once M-Pesa has confirmed it; the last ones stay in the line at the top until he closes it, three days at most.
+// When only the assistant's bills are open (the AI, its server), the top of the app is one thin line that says everything else works and
+// opens the whole notice at a tap; the assistant's own page shows it in full (the founder, 31 Dec 2026). The database's stays big.
 //   care.services()                      { ai, db, vps }: true unless switched off; the same object until one changes
 //   care.agent()                         may the assistant answer? It needs the AI subscription, the VPS and a paid care plan
 //   care.locked()                        is the whole app locked? Then nothing of it may ring or notify, signed in or not
@@ -59,6 +61,7 @@ const WORDS = {
     error: 'M-Pesa did not accept the prompt. Try again in a minute.', soon: 'A prompt was just sent. Wait a few seconds, then try again.', hour: 'That is four prompts this hour. Wait a little, or message us on WhatsApp.', day: 'That is ten prompts today. Message us on WhatsApp and we will help you pay.',
     offline: 'No internet. Connect, then try again.', nothing: 'Nothing is due any more.',
     h_paid: 'Paid. Thank you.', h_open: 'Paid. The app is open.', code: (c) => `M-Pesa ${c}`, receipt: 'Download the receipt', slip: 'Receipt', done: 'Done', enter: 'Open the app', later: 'Later', close: 'Close',
+    thin: (a) => `${a} is paused.`, thin_due: (a) => `${a}: payment due today.`, thin_p: 'Everything else works.', thin_pay: (m) => `Pay ${m}`,
     na_h: (a) => `${a} is not available right now`, na_p: 'Everything else in the app works. The owner can see more in the app.', na_care: 'It comes back by itself as soon as the care plan is paid.', see: 'See the payment',
     records: 'Download my records', help: 'Message us', hello: (n) => `Hello Naim Automation Systems, this is about the care plan of ${n}.`,
   },
@@ -87,6 +90,7 @@ const WORDS = {
     error: 'M-Pesa haikukubali ombi. Jaribu tena baada ya dakika moja.', soon: 'Ombi limetumwa sasa hivi. Subiri kidogo, kisha ujaribu tena.', hour: 'Hayo ni maombi manne kwa saa hii. Subiri kidogo, au tutumie ujumbe WhatsApp.', day: 'Hayo ni maombi kumi leo. Tutumie ujumbe WhatsApp tukusaidie kulipa.',
     offline: 'Hakuna intaneti. Unganisha, kisha ujaribu tena.', nothing: 'Hakuna malipo yanayodaiwa tena.',
     h_paid: 'Imelipwa. Asante.', h_open: 'Imelipwa. App imefunguka.', code: (c) => `M-Pesa ${c}`, receipt: 'Pakua risiti', slip: 'Risiti', done: 'Sawa', enter: 'Fungua app', later: 'Baadaye', close: 'Funga',
+    thin: (a) => `${a} imesimama kwa sasa.`, thin_due: (a) => `${a}: malipo ni leo.`, thin_p: 'Mengine yote yanafanya kazi.', thin_pay: (m) => `Lipa ${m}`,
     na_h: (a) => `${a} haipatikani kwa sasa`, na_p: 'Mambo mengine yote kwenye app yanafanya kazi. Mwenye biashara anaweza kuona zaidi kwenye app.', na_care: 'Itarudi yenyewe mara tu huduma ikilipwa.', see: 'Ona malipo',
     records: 'Pakua rekodi zangu', help: 'Tuandikie', hello: (n) => `Habari Naim Automation Systems, ni kuhusu huduma ya ${n}.`,
   },
@@ -110,6 +114,10 @@ button { border: 0; background: none; padding: 0 }
 .past { --n-bg: #3c0e0e; --n-card: #4f1818; --n-line: #743030; --n-ink: #ee8f91; --n-dim: #ee8f91; --n-go: #fff; --n-on: #161413; --n-warn: #ffb9b0; background: var(--n-bg); color: var(--n-ink) }
 .past .big { border-radius: 999px; font-weight: 500 }
 .bar.past { display: block; padding: calc(18px + env(safe-area-inset-top)) 18px 18px; border: 0; font-size: 16px; line-height: 1.45 }
+.bar.thin { display: flex; padding: calc(4px + env(safe-area-inset-top)) 16px 4px; font-size: 14px; line-height: 1.35; justify-content: space-between }
+.thin .say { flex: 1; min-height: 44px; text-align: left; color: inherit }
+.thin .act { flex: none; min-height: 36px; white-space: nowrap }
+.fold { display: block; margin: 12px auto 0 }
 .due { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; max-width: 1120px; margin: 0 auto; text-align: left }
 .due > svg { width: 25px; height: 25px; margin-top: 1px }
 .due h2 { font: inherit; font-size: 19px; line-height: 1.35; font-weight: 600; letter-spacing: -.005em }
@@ -240,7 +248,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k) } catch { ret
  *  by itself (an app showing sample data, whose PINs everybody knows); one the founder switched off by hand still shows. */
 export function naimCare({ name, mark = '', look = {}, lang = () => 'en', records = null, api = PORTAL, agent = 'The assistant', bills = true }) {
   // `sending` and `problem` belong to one payment: 'care', 'ai', 'db' or 'vps'
-  let role = null, view = { stage: 'open' }, asked = false, sending = '', problem = {}, held = false
+  let role = null, view = { stage: 'open' }, asked = false, sending = '', problem = {}, held = false, wide = false
   let spot = null, thanks = null, misses = 0, at = 0, timer = 0, bye = 0, drawn = '', scroll = null
   // `picking`: the bills he ticks, while he chooses; `settled`: the last bills M-Pesa confirmed; `papers`: what an invoice's address ends with
   let picking = null, settled = null, papers = ''
@@ -428,6 +436,11 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     const w = W(), s = view.stage
     if (!owner()) return [s === 'notice' ? `<p>${w.bar_staff}</p>` : '', false]
     const shown = [...panels].some((p) => p.getRootNode().host.getBoundingClientRect().height > 0), off = agentOff(), list = [...(past() ? ['care'] : []), ...(dues.length > 1 ? (shown && off.some((k) => k !== 'care') ? [] : billed()) : ['db', 'ai', 'vps'].filter((k) => (!on[k] || bill(k).service) && !(shown && off.includes(k))))]
+    // only the assistant's own bills (the AI, its server): one thin line, because everything else works; a tap opens it in full (founder, 31 Dec 2026)
+    if (list.length && list.every((k) => k === 'ai' || k === 'vps')) {
+      if (!wide) return [`<button class="say" data-do="wide" aria-expanded="false"><b>${esc(w[off.length ? 'thin' : 'thin_due'](helper()))}</b> ${w.thin_p}</button><button class="act num" data-do="wide">${w.thin_pay(kes(sum(list)))}</button>`, 'thin']
+      return [`${dueHtml(list)}<button class="link fold" data-do="narrow">${w.close}</button>`, true]
+    }
     if (list.length) return [dueHtml(list), true]
     if (s === 'due') return [`<button class="say num" data-do="look" aria-haspopup="dialog"><b>${w.bar_due(kes(view.amount), when())}</b></button><button class="act" data-do="pay" aria-label="${esc(w.pay_full(kes(view.amount)))}">${w.pay}</button>`, false]
     const p = news()
@@ -447,7 +460,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     if (key === drawn) return
     drawn = key
     bar.hidden = !b
-    bar.className = red ? 'bar past' : 'bar'
+    bar.className = red === 'thin' ? 'bar past thin' : red ? 'bar past' : 'bar'
     bar.innerHTML = b
     if (!dlgEl.isConnected) document.body.append(dlgEl)
     if (!show) { if (dlg.open) dlg.close(); quiet(false); return }
@@ -476,6 +489,7 @@ export function naimCare({ name, mark = '', look = {}, lang = () => 'en', record
     const { do: what, for: k } = e.target.closest?.('[data-do]')?.dataset ?? {}
     if (what === 'pay') void pay(k)
     else if (what === 'look') { asked = true; draw() }
+    else if (what === 'wide' || what === 'narrow') { wide = what === 'wide'; draw(); bar.querySelector('button')?.focus({ preventScroll: true }) }
     else if (what === 'later') { asked = false; problem = {}; draw() }
     else if (what === 'done') { close(thanks?.id); done() }
     else if (what === 'thanked') { close(news()?.id); draw() }
